@@ -94,7 +94,7 @@ html,body{margin:0;height:100%;overflow:hidden;cursor:crosshair;user-select:none
 <img id="img"/><div id="dim"></div><div id="sel"></div>
 <div id="tip">${tip}</div>
 <script>
-(async()=>{try{const u=await window.mc.regionImage();if(u){document.getElementById('img').src=u;}}catch(e){}})();
+window.regionReady=(async()=>{try{const u=await window.mc.regionImage();if(!u)return false;const img=document.getElementById('img');img.src=u;await img.decode();return true;}catch{return false;}})();
 let sx,sy,drag=false;const sel=document.getElementById('sel'),dim=document.getElementById('dim');
 function rect(e){return{x:Math.min(sx,e.clientX),y:Math.min(sy,e.clientY),width:Math.abs(e.clientX-sx),height:Math.abs(e.clientY-sy)};}
 function upd(e){const r=rect(e);sel.style.left=r.x+'px';sel.style.top=r.y+'px';sel.style.width=r.width+'px';sel.style.height=r.height+'px';}
@@ -1054,6 +1054,7 @@ function bootstrap(): void {
         regionResolve = resolve;
         const b = disp.bounds;
         const ov = new BrowserWindow({
+          show: false,
           x: b.x,
           y: b.y,
           width: b.width,
@@ -1079,7 +1080,14 @@ function bootstrap(): void {
           }
           regionWin = null;
         });
-        void ov.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(regionOverlayHtml(T().regionTip)));
+        void ov.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(regionOverlayHtml(T().regionTip)))
+          .then(() => ov.webContents.executeJavaScript('window.regionReady'))
+          .then(ready => {
+            if (ov.isDestroyed()) return;
+            if (ready) ov.show();
+            else ov.close();
+          })
+          .catch(() => { if (!ov.isDestroyed()) ov.close(); });
       });
 
       const img = pendingRegionImage;
