@@ -8,6 +8,8 @@ import type {
   KbSlot,
   LlmAskPayload,
   PublicSettings,
+  RegionStep,
+  ShotPoint,
   StoredSession,
 } from '../shared/protocol';
 import {
@@ -17,7 +19,10 @@ import {
   reindexSegments,
   type TranscriptSegment,
 } from '../shared/transcript';
-import { isLikelyQuestion } from '../shared/textHeuristics';
+import { QuestionBuffer, spokenContext } from '../shared/interview';
+import { makeCorrector } from '../shared/terms';
+import { AudioLevel } from './audio/levels';
+import { AudioCheck } from './components/AudioCheck';
 import { captureKindForPlatform } from '../shared/platform';
 import { deriveServiceHealth } from '../shared/healthState';
 import { LoopbackCapture } from './audio/loopbackCapture';
@@ -47,8 +52,7 @@ export interface HudStats {
 }
 
 const MAX_TURNS = 200;
-// v2: only the last 8 turns ride along verbatim — the rolling memo carries
-// older context, keeping per-request tokens flat as the interview runs long
+// Bound suggestion history independently from actual microphone speech.
 const HISTORY_TURNS = 8;
 
 let seq = 0;
@@ -89,6 +93,16 @@ export function App() {
   const [continuous, setContinuous] = useState(false);
   const [mics, setMics] = useState<{ deviceId: string; label: string }[]>([]);
   const [micActive, setMicActive] = useState(false);
+  const [checkingAudio, setCheckingAudio] = useState(false);
+  const [audioIssue, setAudioIssue] = useState<'quiet' | 'noFrames'>();
+  const audioLevels = useMemo(() => ({ them: new AudioLevel(), me: new AudioLevel() }), []);
+  const streamPcm = useCallback((source: 'me' | 'them') => {
+    audioLevels[source].reset();
+    return (buf: ArrayBuffer, ts: number) => {
+      audioLevels[source].push(buf, ts);
+      window.mc.sendPcm(buf, ts, source);
+    };
+  }, [audioLevels]);
   const [partials, setPartials] = useState<{ them?: string; me?: string }>({});
   const [sessions, setSessions] = useState<StoredSession[]>([]);
   const [currentId, setCurrentId] = useState<string>('');
@@ -96,6 +110,8 @@ export function App() {
   const [ragDocuments, setRagDocuments] = useState<RagDocumentStatus[]>([]);
   const [deletedSession, setDeletedSession] = useState<{ session: StoredSession; index: number } | null>(null);
   const [kbNotice, setKbNotice] = useState<string | null>(null);
+  const [regionStep, setRegionStep] = useState<RegionStep>(null);
+  const dragStart = useRef<(ShotPoint & { id: number }) | null>(null);
 
   const loopbackRef = useRef<LoopbackCapture | null>(null);
   const themInputRef = useRef<MicCapture | null>(null);
@@ -125,6 +141,11 @@ export function App() {
     [sessions, currentId],
   );
   const segments = current?.segments ?? [];
+  const correct = useMemo(() => makeCorrector(current?.terms,
+    [current?.resumeText, current?.jdText].filter(Boolean).join('\n')),
+    [current?.terms, current?.resumeText, current?.jdText]);
+  const correctRef = useRef(correct);
+  correctRef.current = correct;
 
   const patchSession = useCallback((id: string, fn: (s: StoredSession) => StoredSession) => {
     setSessions((list) => list.map((s) => (s.id === id ? fn(s) : s)));
@@ -146,17 +167,16 @@ export function App() {
     const done = s.turns.filter((t) => t.status === 'done' && t.kind !== 'translate').slice(-HISTORY_TURNS);
     return done.flatMap((t) => [
       { role: 'user' as const, content: t.label },
-      { role: 'assistant' as const, content: t.text },
+      { role: 'assistant' as const, content: '【AI 建议，未确认采用】' + t.text },
     ]);
   }, []);
 
-  /** current session's dual-slot material (resume / JD / rolling memo) */
-  const currentMaterial = useCallback((): { resume?: string; jd?: string; memo?: string } => {
+  /** Session-specific materials. Older generated memos are not speaker evidence. */
+  const currentMaterial = useCallback((): { resume?: string; jd?: string } => {
     const s = sessionsRef.current.find((x) => x.id === currentIdRef.current);
     return {
       resume: s?.resumeText || undefined,
       jd: s?.jdText || undefined,
-      memo: s?.memo || undefined,
     };
   }, []);
 
@@ -167,25 +187,6 @@ export function App() {
       window.mc.prewarm({ resume: m.resume, jd: m.jd, immediate });
     },
     [currentMaterial],
-  );
-
-  // P1-5: rolling memo — fold each finished Q&A in asynchronously, one update
-  // at a time per session (promise chain), never on the answer critical path
-  const memoChain = useRef(new Map<string, Promise<void>>());
-  const enqueueMemoUpdate = useCallback(
-    (sid: string, question: string, answer: string) => {
-      if (!question.trim() || !answer.trim()) return;
-      const prev = memoChain.current.get(sid) ?? Promise.resolve();
-      const next = prev
-        .then(async () => {
-          const old = sessionsRef.current.find((x) => x.id === sid)?.memo ?? '';
-          const memo = await window.mc.memoUpdate({ memo: old, question, answer });
-          if (memo) patchSession(sid, (s) => ({ ...s, memo }));
-        })
-        .catch(() => {});
-      memoChain.current.set(sid, next);
-    },
-    [patchSession],
   );
 
   /** auto-name a session from its first real question (once) */
@@ -200,11 +201,13 @@ export function App() {
   );
 
   const askLlm = useCallback(
-    (mode: 'segment' | 'continuous' | 'free' | 'translate', text?: string) => {
+    (mode: 'segment' | 'continuous' | 'free' | 'translate', text?: string, edit?: { id: number; text: string }) => {
       const sid = currentIdRef.current;
       if (!sid) return;
       const requestId = uid('req');
-      const segs = sessionsRef.current.find((x) => x.id === sid)?.segments ?? [];
+      const session = sessionsRef.current.find((x) => x.id === sid);
+      if (!session) return;
+      const segs = (session.segments ?? []).map(s => edit?.id === s.id ? { ...s, text: edit.text } : s);
       // continuous: resolve the actual question NOW — the other party's latest
       // line — so the turn label (and thus session history) carries the real
       // question instead of a constant '对方最新发言' (v1 history-label bug)
@@ -226,7 +229,8 @@ export function App() {
         mode,
         question: mode === 'free' ? undefined : question,
         freeQuestion: mode === 'free' ? text : undefined,
-        recentTranscript: segs.slice(-30).map((s) => s.text),
+        ...spokenContext(segs),
+        answerLength: session.answerLength,
         answerLang: answerLangRef.current,
         history: mode === 'translate' ? undefined : buildHistory(),
         ...material,
@@ -236,6 +240,34 @@ export function App() {
     },
     [appendTurn, buildHistory, currentMaterial, maybeTitle],
   );
+
+  useEffect(() => {
+    setAudioIssue(undefined);
+    if (!capturing) return;
+    const timer = setInterval(() => {
+      const { status } = audioLevels.them.read();
+      setAudioIssue(status === 'quiet' || status === 'noFrames' ? status : undefined);
+    }, 500);
+    return () => clearInterval(timer);
+  }, [capturing, audioLevels]);
+  const health = useMemo(
+    () => (settings ? deriveServiceHealth({ settings, asr, capturing, audioIssue }) : null),
+    [settings, asr, capturing, audioIssue],
+  );
+  const listening = useRef(false);
+  const autoEnabled = continuous && capturing && !!currentId && !!health?.answersAvailable;
+  listening.current = autoEnabled;
+  const questions = useMemo(() => new QuestionBuffer(text => {
+    if (listening.current) askLlm('continuous', text);
+  }), [askLlm]);
+  useEffect(() => {
+    questions.reset();
+    setPartials({});
+    return () => questions.reset();
+  }, [currentId, questions]);
+  useEffect(() => {
+    if (!autoEnabled) questions.reset();
+  }, [autoEnabled, questions]);
 
   const askShot = useCallback(
     (question: string, imageDataUrl?: string, sid = currentIdRef.current) => {
@@ -256,11 +288,10 @@ export function App() {
     [appendTurn, currentMaterial, maybeTitle],
   );
 
-  /** region screenshot flow (📷 button or hotkey): drag a region, then ask */
-  const doRegionShot = useCallback(async () => {
+  const doRegionShot = useCallback(async (first: ShotPoint) => {
     const sid = currentIdRef.current;
     try {
-      const img = await window.mc.pickRegion();
+      const img = await window.mc.pickRegion({ first });
       if (img) askShot('', img, sid);
     } catch {
       setKbNotice(tRef.current.answer.shotFail);
@@ -299,6 +330,7 @@ export function App() {
     const handleAsrEvent = (ev: AsrEvent) => {
       setAsr((s) => updateAsrUiState(s, ev));
       if (ev.kind === 'partial') {
+        if (listening.current && ev.speaker === 'them' && ev.text.trim()) questions.partial();
         setPartials((p) => ({ ...p, [ev.speaker]: ev.text }));
       } else if (ev.kind === 'segment') {
         setPartials((p) => ({ ...p, [ev.speaker]: undefined })); // final replaces the live partial
@@ -314,6 +346,8 @@ export function App() {
           count: e2eSamples.current.length,
         });
         const sid = currentIdRef.current;
+        const corrected = correctRef.current(ev.text);
+        if (listening.current && ev.speaker === 'them') questions.push(corrected);
         setSessions((list) =>
           list.map((s) =>
             s.id === sid
@@ -323,7 +357,8 @@ export function App() {
                     // NOT ev.id: the worker counter resets per engine rebuild,
                     // duplicating ids inside a persisted session
                     id: nextSegmentId(s.segments ?? []),
-                    text: ev.text,
+                    text: corrected,
+                    originalText: corrected !== ev.text ? ev.text : undefined,
                     lang: ev.lang,
                     speaker: ev.speaker,
                     startTs: ev.timings.speechStartTs,
@@ -357,18 +392,10 @@ export function App() {
           }),
         })),
       );
-      // fold finished ANSWER turns into the session memo (async, off-path);
-      // translate/vision turns are not interview Q&A
-      if (ev.kind === 'done') {
-        const s = sessionsRef.current.find((x) => x.turns.some((t) => t.id === ev.requestId));
-        const t = s?.turns.find((x) => x.id === ev.requestId);
-        if (s && t && (t.kind === 'segment' || t.kind === 'continuous' || t.kind === 'free')) {
-          enqueueMemoUpdate(s.id, t.label, ev.text || t.text);
-        }
-      }
     });
 
-    const offShot = window.mc.onShotHotkey(() => void doRegionShot());
+    const offShot = window.mc.onShotHotkey(first => void doRegionShot(first));
+    const offStep = window.mc.onRegionStep(setRegionStep);
 
     window.__mcAutoStart = () => void startCapture();
     // visual-QA hooks (MC_MAIN_SHOT in electron/main.ts): open a panel from the
@@ -379,6 +406,7 @@ export function App() {
       off();
       offLlm();
       offShot();
+      offStep();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -422,18 +450,6 @@ export function App() {
     prewarm(false);
   }, [currentId, prewarm]);
 
-  // continuous mode: only the OTHER party's questions trigger it (never my own
-  // mic), question-gated + append, per current session.
-  const lastSeg = segments.length ? segments[segments.length - 1] : null;
-  useEffect(() => {
-    if (!continuous || !lastSeg) return;
-    if ((lastSeg.speaker ?? 'them') !== 'them') return; // ignore my own voice
-    if (!isLikelyQuestion(lastSeg.text)) return;
-    const timer = setTimeout(() => askLlm('continuous'), 1100);
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [continuous, lastSeg?.id, lastSeg?.endTs]);
-
   // Windows: Electron system loopback. macOS/Linux: selected ordinary input
   // (typically a virtual audio device for meeting/system audio).
   const startCapture = useCallback(async () => {
@@ -444,12 +460,12 @@ export function App() {
       if (inputMode) {
         await themInputRef.current!.start(
           settingsRef.current?.audio.themDeviceId,
-          (buf, ts) => window.mc.sendPcm(buf, ts, 'them'),
+          streamPcm('them'),
           { audioProcessing: false },
         );
         void listMics().then(setMics).catch(() => undefined);
       } else {
-        await loopbackRef.current!.start((buf, ts) => window.mc.sendPcm(buf, ts, 'them'));
+        await loopbackRef.current!.start(streamPcm('them'));
       }
       window.mc.captureStarted();
       setCapturing(true);
@@ -462,6 +478,8 @@ export function App() {
   }, []);
 
   const stopCapture = useCallback(async () => {
+    listening.current = false;
+    questions.reset();
     const cap =
       captureKindForPlatform(window.mc.platform) === 'input'
         ? themInputRef.current!
@@ -469,7 +487,8 @@ export function App() {
     await cap.stop();
     window.mc.captureStopped();
     setCapturing(false);
-  }, []);
+    setPartials(p => ({ me: p.me }));
+  }, [questions]);
 
   // 🎤 独立麦克风采集：只转麦克风(我)，与系统声音互不影响，按钮直接控制起停
   const toggleMicCapture = useCallback(async () => {
@@ -477,10 +496,11 @@ export function App() {
     if (mic.running) {
       await mic.stop();
       setMicActive(false);
+      setPartials(p => ({ them: p.them }));
       return;
     }
     try {
-      await mic.start(settings?.audio.micDeviceId, (buf, ts) => window.mc.sendPcm(buf, ts, 'me'));
+      await mic.start(settings?.audio.micDeviceId, streamPcm('me'));
       setMicActive(true);
       setAsr((s) => clearError(s, 'mic'));
       if (mics.length === 0) void listMics().then(setMics).catch(() => undefined);
@@ -555,7 +575,7 @@ export function App() {
       if (mic.running) {
         await mic.stop();
         await mic
-          .start(deviceId || undefined, (buf, ts) => window.mc.sendPcm(buf, ts, 'me'))
+          .start(deviceId || undefined, streamPcm('me'))
           .then(() => { setMicActive(true); setAsr((s) => clearError(s, 'mic')); })
           .catch((e) => {
             setMicActive(false);
@@ -576,7 +596,7 @@ export function App() {
       await input
         .start(
           deviceId || undefined,
-          (buf, ts) => window.mc.sendPcm(buf, ts, 'them'),
+          streamPcm('them'),
           { audioProcessing: false },
         )
         .then(() => setAsr((s) => clearError(s, 'capture')))
@@ -589,8 +609,9 @@ export function App() {
   }, []);
 
   const clearTranscript = useCallback(() => {
-    patchSession(currentIdRef.current, (s) => ({ ...s, segments: [] }));
-  }, [patchSession]);
+    questions.reset();
+    patchSession(currentIdRef.current, (s) => ({ ...s, segments: [], memo: undefined }));
+  }, [patchSession, questions]);
 
   const cancelTurn = useCallback(
     (id: string) => {
@@ -662,6 +683,7 @@ export function App() {
     return window.mc.onTrayCommand(({ command }) => {
       switch (command) {
         case 'toggle-capture':
+          if (checkingAudio) return;
           if (capturing) void stopCapture();
           else if (asr.phase === 'ready') void startCapture();
           return;
@@ -682,7 +704,7 @@ export function App() {
           return;
       }
     });
-  }, [capturing, asr.phase, startCapture, stopCapture, createSession, closePanels]);
+  }, [capturing, checkingAudio, asr.phase, startCapture, stopCapture, createSession, closePanels]);
 
   const pickKb = useCallback(
     async (slot: KbSlot) => {
@@ -754,23 +776,38 @@ export function App() {
    * buttons with an explanation instead of letting every click produce the
    * same main-process error turn — but it never blocks transcription.
    */
-  const health = useMemo(
-    () => (settings ? deriveServiceHealth({ settings, asr, capturing }) : null),
-    [settings, asr, capturing],
-  );
   const answersReady = health?.answersAvailable ?? true;
+  const moveOnRelease = window.mc.platform === 'win32' && settings?.contentProtection?.requested;
 
   return (
     <I18nProvider lang={settings?.ui.lang}>
       <SurfaceHints />
     <div className="app">
-      <header className="titlebar">
+      <header
+        className={moveOnRelease ? 'titlebar move-on-release' : 'titlebar'}
+        onPointerDown={e => {
+          if (!moveOnRelease || !e.isPrimary || e.button !== 0 ||
+              (e.target as Element).closest('.titlebar-actions')) return;
+          e.preventDefault();
+          e.currentTarget.setPointerCapture(e.pointerId);
+          dragStart.current = { id: e.pointerId, x: e.screenX, y: e.screenY };
+        }}
+        onLostPointerCapture={e => {
+          if (dragStart.current?.id === e.pointerId) dragStart.current = null;
+        }}
+        onPointerUp={e => {
+          const start = dragStart.current;
+          if (!start || start.id !== e.pointerId || e.button !== 0) return;
+          dragStart.current = null;
+          window.mc.moveBy(Math.round(e.screenX - start.x), Math.round(e.screenY - start.y));
+        }}
+      >
         <span className="brand">MeetingCopilot</span>
         <div className="titlebar-actions">
           <button
             className={capturing ? 'btn btn-live' : 'btn btn-primary'}
             onClick={() => (capturing ? void stopCapture() : void startCapture())}
-            disabled={asr.phase !== 'ready'}
+            disabled={!capturing && asr.phase !== 'ready'}
             {...hintProps(captureKindForPlatform(window.mc.platform) === 'loopback'
                 ? capturing
                   ? t.titlebar.stopTitle
@@ -798,7 +835,8 @@ export function App() {
           )}
           <button
             className={continuous ? 'btn btn-on' : 'btn'}
-            onClick={() => setContinuous((v) => !v)}
+            onClick={() => { questions.reset(); setContinuous((v) => !v); }}
+            disabled={!answersReady && !continuous}
             {...hintProps(t.titlebar.continuousTitle)} aria-pressed={continuous}
           >
             {t.titlebar.continuous}
@@ -851,7 +889,13 @@ export function App() {
           </button>
         </div>
       </header>
-      <div className="upgrade-banner protection-update" role="status">{t.titlebar.protectionUpdate}</div>
+      <div className="upgrade-banner protection-update" role="status">
+        {regionStep ? <>
+          <span>{t.titlebar.cornerHint(regionStep, settings?.ui.hotkeyShot ?? '')}</span>
+          <button className="btn btn-sm" onClick={() => window.mc.regionCancel()}>{t.titlebar.cancelShot}</button>
+        </> : moveOnRelease && settings?.shotHotkeyAvailable === false ? t.titlebar.shortcutUnavailable
+          : moveOnRelease ? t.titlebar.protectedControls : t.titlebar.protectionUpdate}
+      </div>
       {protectionSaveError && <div className="upgrade-banner" role="alert">{t.titlebar.protectionSaveFailed}</div>}
       {protectionError && <div className="upgrade-banner" role="alert">{t.titlebar.protectionFailed}</div>}
 
@@ -939,20 +983,38 @@ export function App() {
         onClose={() => setRagScopeSessionId(null)}
       />}
 
+      {checkingAudio && <AudioCheck micId={settings?.audio.micDeviceId} themId={settings?.audio.themDeviceId}
+        onClose={() => setCheckingAudio(false)} />}
       <div className="panes">
         <TranscriptPanel
           key={currentId}
           segments={segments}
           partials={partials}
+          level={capturing ? audioLevels.them : undefined}
+          micLevel={micActive ? audioLevels.me : undefined}
+          recognizing={asr.workerState === 'transcribing' || !!partials.them}
+          onCheck={() => setCheckingAudio(true)}
           answersReady={answersReady}
           answersHint={t.health.answersDisabled}
-          onAsk={(text) => askLlm('segment', text)}
+          onAsk={(text) => { questions.manual(text); askLlm('segment', text); }}
+          terms={current?.terms}
+          onTerms={terms => patchSession(currentId, s => ({ ...s, terms }))}
+          onEdit={(seg, text, ask) => {
+            questions.manual(seg.text);
+            setSeg(currentId, seg.id, {
+              text, originalText: seg.originalText ?? seg.text, edited: true,
+              translation: undefined, translating: false,
+            });
+            if (ask) askLlm('segment', text, { id: seg.id, text });
+          }}
           onTranslate={translateSegment}
           onClear={clearTranscript}
         />
         <AnswerSession
           sessions={sessions}
           currentId={currentId}
+          answerLength={current?.answerLength ?? 'standard'}
+          onLength={answerLength => patchSession(currentId, s => ({ ...s, answerLength }))}
           turns={current?.turns ?? []}
           resumeName={current?.resumeName}
           resumeChars={current?.resumeText?.length ?? 0}

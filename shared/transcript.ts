@@ -5,6 +5,8 @@
  */
 
 export interface TranscriptSegment {
+  originalText?: string;
+  edited?: boolean;
   id: number;
   text: string;
   lang?: string;
@@ -67,6 +69,8 @@ export function appendSegment(
     last &&
     (last.speaker ?? 'them') === (seg.speaker ?? 'them') &&
     !last.translation &&
+    !last.edited &&
+    !/[。？！?!]$/.test(last.text.trimEnd()) &&
     !last.translating
   ) {
     const gap = seg.startTs - last.endTs;
@@ -77,6 +81,8 @@ export function appendSegment(
       next.push({
         ...last,
         text: merged,
+        originalText: last.originalText || seg.originalText
+          ? joinTexts(last.originalText ?? last.text, seg.originalText ?? text) : undefined,
         endTs: seg.endTs,
         lang: seg.lang ?? last.lang,
         e2eMs: seg.e2eMs,

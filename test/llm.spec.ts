@@ -165,10 +165,10 @@ describe('isLikelyQuestion (continuous-mode gate)', () => {
     expect(isLikelyQuestion('好的')).toBe(false);
     expect(isLikelyQuestion('我明白了')).toBe(false);
   });
-  it('treats long utterances (>=40 chars) as likely-answerable', () => {
+  it('does not treat length alone as an interview question', () => {
     const long = '我们这边其实一直在做这个方向的落地大概有三年了积累了不少经验和数据也踩过很多坑希望多交流一下';
     expect(long.length).toBeGreaterThanOrEqual(40);
-    expect(isLikelyQuestion(long)).toBe(true);
+    expect(isLikelyQuestion(long)).toBe(false);
   });
 });
 

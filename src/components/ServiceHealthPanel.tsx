@@ -147,7 +147,9 @@ export function ServiceHealthPanel({
         <div className="conn-line">
           <span className="health-name">{label}</span>
           {h.optional && <span className="tag">{t.health.optional}</span>}
-          <span className={TONE_CLASS[chipTone(h)]}>{t.health.state[h.state]}</span>
+          <span className={TONE_CLASS[chipTone(h)]}>
+            {h.key === 'audio' && h.state === 'connecting' ? t.interview.waiting : t.health.state[h.state]}
+          </span>
           <span className="health-actions">
             <button className="btn btn-sm" onClick={onOpenSettings}>
               {t.health.openSettings}
@@ -217,7 +219,8 @@ export function ServiceHealthPanel({
       {row(
         health.audio,
         t.health.rowAudio,
-        health.audio.state === 'ok' ? t.health.audioOk : t.health.audioIdle,
+        health.audio.state === 'failed' ? t.interview.noFrames : health.audio.state === 'connecting'
+          ? t.interview.quiet : health.audio.state === 'ok' ? t.health.audioOk : t.health.audioIdle,
       )}
       {row(
         health.vision,

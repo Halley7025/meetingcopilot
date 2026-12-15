@@ -11,6 +11,9 @@ import {
   type ProviderTestRequest,
   type ProviderTestResult,
   type PublicSettings,
+  type RegionOptions,
+  type RegionStep,
+  type ShotPoint,
   type RagDocumentStatus,
   type RagStatus,
   type SessionsFile,
@@ -55,8 +58,8 @@ export interface McApi {
     imageDataUrl?: string;
     ragScope?: import('../shared/rag').RagScope;
   }): void;
-  /** capture full screen, drag a stealth region overlay; returns cropped dataURL or null */
-  pickRegion(): Promise<string | null>;
+  pickRegion(options?: RegionOptions): Promise<string | null>;
+  onRegionStep(cb: (step: RegionStep) => void): () => void;
   /** overlay-only: fetch the captured background image */
   regionImage(): Promise<string | null>;
   /** overlay-only: report chosen rect */
@@ -70,7 +73,8 @@ export interface McApi {
   /** P1-5: fold a finished Q&A into the rolling memo ('' = keep the old one) */
   memoUpdate(p: { memo: string; question: string; answer: string }): Promise<string>;
   onLlmEvent(cb: (ev: LlmEvent) => void): () => void;
-  onShotHotkey(cb: () => void): () => void;
+  onShotHotkey(cb: (first: ShotPoint) => void): () => void;
+  moveBy(dx: number, dy: number): void;
   /** tray menu entries only the renderer can service (capture / session /
    * panels). Main has already made the window visible when this fires. */
   onTrayCommand(cb: (payload: TrayCommandPayload) => void): () => void;
@@ -127,7 +131,12 @@ const api: McApi = {
   asrReplay: () => ipcRenderer.invoke(IPC.asrReplay),
   llmAsk: (payload) => ipcRenderer.send(IPC.llmAsk, payload),
   shotAsk: (payload) => ipcRenderer.send(IPC.shotAsk, payload),
-  pickRegion: () => ipcRenderer.invoke(IPC.regionPick),
+  pickRegion: (options) => ipcRenderer.invoke(IPC.regionPick, options),
+  onRegionStep: (cb) => {
+    const listener = (_e: Electron.IpcRendererEvent, step: RegionStep) => cb(step);
+    ipcRenderer.on(IPC.regionStep, listener);
+    return () => ipcRenderer.removeListener(IPC.regionStep, listener);
+  },
   regionImage: () => ipcRenderer.invoke(IPC.regionImage),
   regionRect: (r) => ipcRenderer.send(IPC.regionRect, r),
   regionCancel: () => ipcRenderer.send(IPC.regionCancel),
@@ -140,7 +149,7 @@ const api: McApi = {
     return () => ipcRenderer.removeListener(IPC.llmEvent, listener);
   },
   onShotHotkey: (cb) => {
-    const listener = () => cb();
+    const listener = (_e: Electron.IpcRendererEvent, first: ShotPoint) => cb(first);
     ipcRenderer.on(IPC.shotHotkey, listener);
     return () => ipcRenderer.removeListener(IPC.shotHotkey, listener);
   },
@@ -156,6 +165,7 @@ const api: McApi = {
   getDiagnostics: () => ipcRenderer.invoke(IPC.diagnosticsGet),
   openLogsFolder: () => ipcRenderer.invoke(IPC.logsOpenFolder),
   hide: () => ipcRenderer.send(IPC.winHide),
+  moveBy: (dx, dy) => ipcRenderer.send(IPC.winMoveBy, dx, dy),
   quit: () => ipcRenderer.send(IPC.appQuit),
 };
 

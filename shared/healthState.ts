@@ -50,6 +50,7 @@ export interface ServiceHealth {
 }
 
 export interface HealthInput {
+  audioIssue?: 'quiet' | 'noFrames';
   settings: PublicSettings;
   asr: { phase: 'loading' | 'ready' | 'error'; lastError?: string };
   capturing: boolean;
@@ -110,8 +111,10 @@ function deriveLlm(settings: PublicSettings): ServiceHealth {
   return { ...base, state: 'untested' };
 }
 
-function deriveAudio(capturing: boolean): ServiceHealth {
-  return { key: 'audio', state: capturing ? 'ok' : 'idle' };
+function deriveAudio({ capturing, audioIssue }: HealthInput): ServiceHealth {
+  if (!capturing) return { key: 'audio', state: 'idle' };
+  if (audioIssue === 'noFrames') return { key: 'audio', state: 'failed' };
+  return { key: 'audio', state: audioIssue === 'quiet' ? 'connecting' : 'ok' };
 }
 
 function deriveVision(settings: PublicSettings): ServiceHealth {
@@ -131,7 +134,7 @@ function deriveVision(settings: PublicSettings): ServiceHealth {
 export function deriveServiceHealth(input: HealthInput): ServiceHealthReport {
   const asr = deriveAsr(input);
   const llm = deriveLlm(input.settings);
-  const audio = deriveAudio(input.capturing);
+  const audio = deriveAudio(input);
   const vision = deriveVision(input.settings);
   const answersAvailable = llm.state !== 'unconfigured';
   const transcriptionAvailable = asr.state !== 'unconfigured';

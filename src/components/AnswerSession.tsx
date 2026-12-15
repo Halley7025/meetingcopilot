@@ -3,6 +3,21 @@ import { useEffect, useRef, useState } from 'react';
 import type { KbSlot, StoredSession } from '../../shared/protocol';
 import { sessionText } from '../../shared/sessionActions';
 import { useT } from '../i18n';
+import { answerSections, type AnswerLength } from '../../shared/interview';
+
+function LayeredAnswer({ turn }: { turn: AnswerTurn }) {
+  const t = useT();
+  const parts = (turn.kind === 'segment' || turn.kind === 'continuous') && answerSections(turn.text);
+  if (!parts) return <>{turn.text}</>;
+  return <>
+    <strong className="answer-conclusion">{parts.conclusion}</strong>
+    <div className="answer-points">{parts.points.map((point, i) => <span key={i}>{point}</span>)}</div>
+    <details className="answer-detail">
+      <summary>{t.interview.full}</summary>
+      <div>{parts.body}</div>
+    </details>
+  </>;
+}
 
 export type TurnKind = 'segment' | 'continuous' | 'free' | 'translate' | 'vision';
 
@@ -47,7 +62,10 @@ export function AnswerSession({
   onClear,
   onFreeAsk,
   onShotAsk,
+  answerLength, onLength,
 }: {
+  answerLength?: AnswerLength;
+  onLength?: (value: AnswerLength) => void;
   sessions: StoredSession[];
   currentId: string;
   turns: AnswerTurn[];
@@ -239,7 +257,7 @@ export function AnswerSession({
                   <span className="answer-error">{turn.error}</span>
                 ) : (
                   <>
-                    {turn.text || (turn.status === 'streaming' ? (turn.kind === 'vision' ? t.answer.visionWaiting : t.answer.genWaiting) : t.answer.emptyDone)}
+                    {turn.text ? <LayeredAnswer turn={turn} /> : (turn.status === 'streaming' ? (turn.kind === 'vision' ? t.answer.visionWaiting : t.answer.genWaiting) : t.answer.emptyDone)}
                     {turn.status === 'streaming' && <span className="cursor">▍</span>}
                   </>
                 )}
@@ -251,6 +269,10 @@ export function AnswerSession({
       {shotError && <div className="kb-notice" role="alert">{t.answer.shotFail}</div>}
       {!answersReady && <div className="kb-notice">{answersHint}</div>}
       <div className="answer-input">
+        {onLength && <select className="answer-length" aria-label={t.interview.length}
+          {...hintProps(t.interview.length)} value={answerLength} onChange={e => onLength(e.target.value as AnswerLength)}>
+          {(['quick', 'standard', 'deep'] as const).map(k => <option key={k} value={k}>{t.interview[k]}</option>)}
+        </select>}
         <input
           ref={inputRef}
           disabled={!answersReady}
@@ -271,12 +293,12 @@ export function AnswerSession({
           <button
             className="btn"
             {...hintProps(t.answer.shotTitle)} aria-label={t.answer.shotTitle}
-            onClick={async () => {
+            onClick={async (e) => {
               const q = inputRef.current?.value.trim() ?? '';
               const sid = currentId;
               setShotError(false);
               let img: string | null;
-              try { img = await window.mc.pickRegion(); } catch { setShotError(true); return; }
+              try { img = await window.mc.pickRegion({ drag: e.shiftKey }); } catch { setShotError(true); return; }
               if (!img) return; // cancelled
               if (currentIdRef.current === sid && inputRef.current?.value.trim() === q) inputRef.current.value = '';
               onShotAsk(q, img, sid);

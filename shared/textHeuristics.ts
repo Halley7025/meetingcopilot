@@ -11,13 +11,21 @@ const QUESTION_WORDS =
  * Does the other party's line look like a question worth auto-answering
  * (continuous-mode gate, to avoid answering every fragment)?
  */
+export function isShortFollowUp(text: string): boolean {
+  const t = text.trim().replace(/[。！？?!，,\.\s]+$/u, '');
+  return /^(?:那|再|请|能不能|可以)?(?:为什么|为何|然后呢|还有呢|还有吗|还有别的吗|举个例子|举例(?:说明)?|具体(?:点|一点|说说|讲讲)|展开(?:一下|说说|讲讲)?|说详细点|怎么做|怎么办|怎么验证|有什么依据|如果失败了呢|这个是你自己做的吗|why|how so|what else|and then|give (?:me )?an example|go on|elaborate)$/i.test(t);
+}
+
 export function isLikelyQuestion(text: string): boolean {
   const t = text.trim();
-  if (t.length < 4) return false;
-  if (/[?？]$/.test(t)) return true;
-  if (QUESTION_WORDS.test(t)) return true;
-  // long utterances often carry an implicit ask even without a marker
-  return t.length >= 40;
+  if (t.length < 2 || /^(嗯+|好的?|明白了?|了解|谢谢|可以|行)[。！.]*$/.test(t)) return false;
+  if (/^(?:我来|我先|接下来我|给你|我简单).{0,12}(?:介绍|讲一下|解释|说明)/.test(t) && !/[?？]/.test(t)) return false;
+  if (isShortFollowUp(t) || /[?？]/.test(t)) return true;
+  // An introduction or an agenda is not itself a request.
+  if (/^(?:我|我们|咱们|今天|接下来|下面|这边).{0,22}(?:介绍|聊一下|说一下|讲一下|说明|讨论|分享)/.test(t)
+      && !/(?:你(?:们)?(?:是|会|觉得|认为|能|怎么)|如何|为什么|哪些|什么|吗$)/.test(t)) return false;
+  return QUESTION_WORDS.test(t) ||
+    /(?:举(?:个|一个)?例子|具体点|展开一下|详细说|解释一下|描述一下|分析一下|设计一个|实现一个|写一个|对比一下|谈一谈|讲一讲|举例说明|\bwalk me through\b)/i.test(t);
 }
 
 // ---------- question-type hint (prompt v2) ----------

@@ -165,6 +165,9 @@ describe('deriveServiceHealth — LLM, audio, vision', () => {
   it('tracks audio capture', () => {
     expect(deriveServiceHealth(input()).audio.state).toBe('idle');
     expect(deriveServiceHealth(input({ capturing: true })).audio.state).toBe('ok');
+    expect(deriveServiceHealth(input({ capturing: true, audioIssue: 'noFrames' })).audio.state).toBe('failed');
+    expect(deriveServiceHealth(input({ capturing: true, audioIssue: 'quiet' })).audio.state).toBe('connecting');
+    expect(deriveServiceHealth(input({ capturing: false, audioIssue: 'noFrames' })).audio.state).toBe('idle');
   });
 
   it('treats vision as optional and off until fully configured', () => {
