@@ -1,5 +1,6 @@
 /** Screenshot transport runs in the main process; a separate optional proxy
  * never changes the text provider's route. No automatic paid-request retries. */
+import { visionOptions } from '../../shared/bailian';
 import { net, session, type Session } from 'electron';
 import { toProxyRules, type ChatMessage } from './adapter';
 import { LlmRequestError, requestLifetime } from './request';
@@ -22,6 +23,7 @@ export interface VisionConfig {
   model: string;
   apiKey: string;
   proxyUrl?: string;
+  thinking?: import('../../shared/answerProfile').Thinking;
   timeoutMs?: number;
 }
 
@@ -78,7 +80,8 @@ export async function visionChat(
         });
         req.on('error', () => finish(new LlmRequestError('NETWORK_ERROR', 'Vision connection failed; check network and proxy settings')));
         req.on('abort', () => finish(new LlmRequestError('CANCELLED', 'Vision request cancelled')));
-        req.write(JSON.stringify({ model: config.model, messages, stream: false }));
+        req.write(JSON.stringify({ model: config.model, messages, stream: false,
+          ...visionOptions(config.baseUrl, config.model, config.thinking) }));
         req.end();
       }).catch((error) => finish(error));
     });

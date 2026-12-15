@@ -50,8 +50,10 @@ export interface McApi {
   onAsrEvent(cb: (ev: AsrEvent) => void): () => void;
   /** pull the last ready/status events (call AFTER onAsrEvent subscription) */
   asrReplay(): Promise<{ ready: AsrEvent | null; status: AsrEvent | null }>;
+  prepareRag(payload: Pick<LlmAskPayload, 'requestId' | 'question' | 'ragScope' | 'recentTranscript'>): void;
   llmAsk(payload: LlmAskPayload): void;
   shotAsk(payload: {
+    thinking?: import('../shared/answerProfile').Thinking;
     requestId: string;
     question: string;
     background?: string;
@@ -129,6 +131,7 @@ const api: McApi = {
     return () => ipcRenderer.removeListener(IPC.asrEvent, listener);
   },
   asrReplay: () => ipcRenderer.invoke(IPC.asrReplay),
+  prepareRag: (payload) => ipcRenderer.send(IPC.prepareRag, payload),
   llmAsk: (payload) => ipcRenderer.send(IPC.llmAsk, payload),
   shotAsk: (payload) => ipcRenderer.send(IPC.shotAsk, payload),
   pickRegion: (options) => ipcRenderer.invoke(IPC.regionPick, options),

@@ -93,7 +93,7 @@ Other title-bar controls:
 | Button | What it does |
 |---|---|
 | `A:ZH` / `A:EN` | Language the AI answers in |
-| `Text` / `Vision` | Answer with the text LLM, or with the vision model (screenshot Q&A) |
+| `Interview` | Set a role, thinking policy and verified project facts. Text streams separately from screenshots. |
 | `🎤Mic` | Transcribe your own voice separately |
 | `Stealth:On/Off` | Hides the window from recording / sharing / screenshots (Windows; best-effort on macOS) |
 | `—` | Hide the window; the hotkey or the tray icon brings it back |

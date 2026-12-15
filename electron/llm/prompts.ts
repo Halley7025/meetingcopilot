@@ -1,3 +1,4 @@
+import { compactTranscript, guidance, projectBlock, type AnswerProfile } from '../../shared/answerProfile';
 import { RAG_CONTEXT_CHAR_BUDGET } from '../../shared/rag';
 import { answerLength, type AnswerLength } from '../../shared/interview';
 /**
@@ -39,7 +40,7 @@ const PERSONA = [
   '- 不用 Markdown 标题、编号、加粗等书面格式，分点直接换行；',
   '- 行为/经历类问题按 STAR 展开：情境→任务→行动→结果；',
   '- 技术类问题先一句话讲思路，再给关键点，必要时给复杂度或对比结论；',
-  '- 只能使用【简历】里的真实经历，绝不编造简历之外的公司、项目、数字；',
+  '- 只能使用【简历】或【本人确认的项目事实】里的真实经历，绝不编造简历之外的公司、项目、数字；',
   '- 没把握的问题，给出稳妥的通用说法，或一句得体的争取思考时间的话术。',
 ];
 
@@ -178,6 +179,7 @@ export function buildPrewarmMessages(stablePrefix: string): ChatMessage[] {
 }
 
 export interface AnswerPromptInput {
+  profile?: AnswerProfile;
   answerLength?: AnswerLength;
   /** the sentence to answer (segment/continuous) or the text to translate */
   question?: string;
@@ -304,7 +306,12 @@ export function buildAnswerMessages(input: AnswerPromptInput): ChatMessage[] {
   const retrieved = retrievalBlock(input.retrievedContext);
   if (retrieved) msgs.push({ role: 'user', content: retrieved });
 
-  const memo = (input.memo ?? '').trim();
+  const q = (input.question ?? '').trim();
+  const facts = projectBlock(input.profile, q, context);
+  if (facts) msgs.push({ role: 'user', content: facts });
+  const concise = compactTranscript(context, q);
+  const memo = (input.memo ?? '').trim().split('\n').filter(line =>
+    !concise.includes('【本人实述】' + line)).join('\n');
   if (memo) {
     // slow-changing block sits BETWEEN the stable prefix and the fast history,
     // so a memo refresh only invalidates the cache from this point on
@@ -314,11 +321,10 @@ export function buildAnswerMessages(input: AnswerPromptInput): ChatMessage[] {
 
   msgs.push(...(input.history ?? []));
 
-  const contextBlock = context.length
-    ? `【最近的对话转录】\n${context.join('\n')}`
+  const contextBlock = concise.length
+    ? `【最近的对话转录】\n${concise.join('\n')}`
     : '【最近的对话转录】（暂无）';
-  const q = (input.question ?? '').trim();
-  const hint = q ? questionHint(classifyQuestion(q)) : '';
+  const hint = guidance(input.profile, jd ?? '', q);
   const length = answerLength(input.answerLength, q);
   const format = length === 'quick'
     ? '只输出一两句直接回答，中文约40-80字，英文约25-45词，不加标题或关键词行。'

@@ -28,14 +28,14 @@ export interface AnswerTurn {
   text: string;
   status: 'streaming' | 'done' | 'error';
   error?: string;
+  metrics?: import('../../shared/answerProfile').AnswerMetrics;
   sources?: import('../../shared/rag').RagSourceRef[];
 }
 
 /**
  * 智能体 conversation panel (R4) with a multi-session bar. Answers ACCUMULATE
  * as a scrolling session (never replaced); each meeting is its own session
- * with its own knowledge base. The 📷 screenshot button only appears in
- * multimodal mode (it needs a vision model).
+ * with its own knowledge base. Screenshot availability depends only on vision credentials.
  */
 export function AnswerSession({
   sessions,
@@ -102,7 +102,8 @@ export function AnswerSession({
   const [shotError, setShotError] = useState(false);
   const [editing, setEditing] = useState(false);
   const [nameDraft, setNameDraft] = useState('');
-  const currentName = sessions.find((s) => s.id === currentId)?.name ?? '';
+  const current = sessions.find((s) => s.id === currentId);
+  const currentName = current?.name ?? '';
 
   useEffect(() => {
     if (stick.current && boxRef.current) boxRef.current.scrollTop = boxRef.current.scrollHeight;
@@ -170,7 +171,8 @@ export function AnswerSession({
         <button className="btn btn-sm" onClick={onNew} {...hintProps(t.answer.newTitle)} aria-label={t.answer.newTitle}>
           ＋
         </button>
-        {onOpenRagScope && <button className="btn btn-sm" onClick={onOpenRagScope}>📚 {t.rag.library}</button>}
+        {onOpenRagScope && <button className={current?.ragScope?.enabled ? 'btn btn-sm btn-on' : 'btn btn-sm'} onClick={onOpenRagScope}
+          aria-pressed={!!current?.ragScope?.enabled}>📚 {t.rag.library}{current?.ragScope?.enabled ? ' ✓' : ''}</button>}
         {onUndoDelete && <button className="btn btn-sm" onClick={onUndoDelete}>{t.answer.undoDelete}</button>}
         <button className="btn btn-sm" {...hintProps(t.answer.exportText)} onClick={() => {
           const session = sessions.find((s) => s.id === currentId);
@@ -245,6 +247,12 @@ export function AnswerSession({
                   </button>
                 )}
               </div>
+              {turn.metrics && <details className="answer-timing">
+                <summary>{turn.kind === 'vision' ? t.profile.visionTime : t.profile.first} {turn.metrics.firstMs} ms · {t.profile.total} {(turn.metrics.totalMs / 1000).toFixed(2)} s</summary>
+                <div>{turn.metrics.model} · {turn.metrics.thinking === undefined ? t.profile.provider : turn.metrics.thinking ? t.profile.on : t.profile.off}</div>
+                {turn.metrics.mergeMs !== undefined && <div>{t.profile.asr} {turn.metrics.asrMs ?? '—'} ms · {t.profile.merge} {turn.metrics.mergeMs} ms</div>}
+                <div>{t.profile.lookup} {turn.metrics.retrievalMs} ms {turn.metrics.prepared && t.profile.parallel}</div>
+              </details>}
               {!!turn.sources?.length && <details className="answer-sources">
                 <summary>{t.rag.sources(turn.sources.length)}</summary>
                 <ul>{turn.sources.map((source) => <li key={source.chunkId}>

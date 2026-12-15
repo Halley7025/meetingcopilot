@@ -219,7 +219,7 @@ export function buildDiagnosticsReport(f: DiagnosticsFacts): string {
     `${pad('LLM provider')}: ${describeEndpoint(s.llm.baseUrl, s.llm.model, 'text-llm')}`,
     `${pad('LLM answer lang')}: ${s.llm.answerLang}`,
     `${pad('Vision configured')}: ${yesNo(!!(s.vision.baseUrl && s.vision.model))} (${describeEndpoint(s.vision.baseUrl, s.vision.model, 'vision')})`,
-    `${pad('Answer with vision')}: ${yesNo(!!s.llm.answerWithVision)}`,
+    `${pad('Answer route')}: streaming text / vision for screenshots`,
     '',
     `${pad('API keys configured')}: ${keySlots.map(([slot, set]) => `${slot}=${yesNo(set)}`).join(' ')}`,
     `${pad('Key storage')}: ${f.weakCrypto ? 'obfuscated only (OS credential store unavailable)' : 'OS-encrypted'}`,

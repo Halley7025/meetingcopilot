@@ -12,6 +12,15 @@ import type { ProviderTestCode, UiLang } from '../shared/protocol';
  *  - deep engine diagnostics (they surface verbatim from the ASR/sidecar layer)
  */
 const zh = {
+  profile: {
+    button: '面试设置', title: '本会话的回答偏好', role: '岗位', auto: '自动识别', general: '通用',
+    thinking: '百炼思考模式', adaptive: '自动 · 仅深度答题开启', off: '关闭思考', on: '开启思考', provider: '跟随服务商',
+    routes: '普通问题流式回答，截图单独使用视觉模型。自动模式下截图关闭思考。', unsupported: '当前文本模型使用服务商默认参数。',
+    projects: '项目事实库', add: '新增项目', remove: '移除项目', confirm: '保存并确认事实', missing: '请填写项目名称或移除空项目。',
+    note: '只填写真实经历。保存在当前会话，转录答题时最多选取两个项目发送给模型。可对照简历填写，未确认的内容请留空。',
+    reference: '查看已导入的简历', fields: ['项目名称','本人职责','技术栈','遇到的问题','实际行动','真实结果','未参与或不确定'],
+    visionTime: '视觉响应', first: '模型首字', total: '总耗时', asr: '识别', merge: '合并等待', lookup: '本地检索', parallel: '（与等待并行）',
+  },
   interview: {
     length: '转录答题长度 · 标准模式下短追问自动用极速回答', quick: '极速', standard: '标准', deep: '深度',
     full: '完整回答', terms: '词典', edit: '纠错', original: '原文', corrected: '已纠错', ask: '保存并回答',
@@ -72,7 +81,7 @@ const zh = {
     continuousTitle: '持续模式：对方提问时自动追加一条回答建议（只在像问题时触发）',
     vision: '多模态',
     textOnly: '纯文本',
-    modelTitle: '回答用的模型：纯文本大模型（快） ⇄ 多模态模型（可截图问答）',
+    modelTitle: '岗位、项目事实库与百炼思考模式',
     answerLang: (en: boolean) => `答:${en ? 'EN' : '中'}`,
     answerLangTitle: 'AI 回答语言：中/英切换',
     micOn: '🎤录音中',
@@ -423,8 +432,8 @@ const zh = {
     model: '模型（DeepSeek 用 deepseek-flash；MiMo 用 mimo-v2.5-pro）',
     apiKey: 'API Key',
     keyKeepPlaceholder: '留空则不修改',
-    visionSection: '视觉模型（截图问答 / 多模态回答）',
-    visionHint: '纯文本/多模态切换在标题栏；截图按钮仅多模态模式显示。',
+    visionSection: '视觉模型（截图问答）',
+    visionHint: '配置后显示截图按钮。普通问题始终使用文本模型。',
     visionBaseUrl: 'Base URL（MiMo 直连 https://api.xiaomimimo.com/v1；Gemini 需填代理）',
     visionBaseUrlPlaceholder: '留空则截图问答不可用',
     visionModel: '视觉模型名（MiMo: mimo-v2.5；Gemini: gemini-2.5-flash；Qwen: qwen-vl-max）',
@@ -467,7 +476,7 @@ const zh = {
     fontLarge: '大（19px）',
     otherSection: '其他',
     otherHint:
-      '麦克风开关与多模态切换在标题栏；简历/岗位JD 在右栏「📄简历」「📋JD」按会话导入（支持 docx/pdf）。',
+      '麦克风开关与面试设置在标题栏；简历/岗位JD 在右栏「📄简历」「📋JD」按会话导入（支持 docx/pdf）。',
     hotkeyToggle: '呼出/隐藏快捷键',
     hotkeyShot: '截图快捷键（框选截图问答，如 Control+Shift+S）',
     autoLaunch: '开机自动启动',
@@ -483,6 +492,15 @@ const zh = {
 export type Dict = typeof zh;
 
 const en: Dict = {
+  profile: {
+    button: 'Interview', title: 'Session preferences', role: 'Role', auto: 'Auto', general: 'General',
+    thinking: 'Bailian thinking', adaptive: 'Auto · deep answers only', off: 'Thinking off', on: 'Thinking on', provider: 'Provider default',
+    routes: 'Text answers stream. Screenshots use the vision model, with thinking off in Auto mode.', unsupported: 'This text model uses provider defaults.',
+    projects: 'Project facts', add: 'Add project', remove: 'Remove project', confirm: 'Confirm facts and save', missing: 'Name the project or remove the empty entry.',
+    note: 'Enter verified facts only. Saved in this session. Up to two projects are sent for transcript answers. Check your resume and leave unknowns blank.',
+    reference: 'View imported resume', fields: ['Project','My role','Technology','Problem','Actions','Outcome','Outside my scope or uncertain'],
+    visionTime: 'Vision response', first: 'First text', total: 'Total', asr: 'ASR', merge: 'Merge delay', lookup: 'Retrieval', parallel: '(overlapped)',
+  },
   interview: {
     length: 'Transcript answer length · Standard uses quick replies for short follow-ups', quick: 'Quick', standard: 'Standard', deep: 'Deep',
     full: 'Full answer', terms: 'Terms', edit: 'Edit', original: 'Original', corrected: 'Corrected', ask: 'Save and answer',
@@ -545,7 +563,7 @@ const en: Dict = {
       'Continuous mode: auto-append an answer suggestion whenever the other party asks something question-like',
     vision: 'Vision',
     textOnly: 'Text',
-    modelTitle: 'Answering model: text-only LLM (fast) ⇄ multimodal model (screenshot Q&A)',
+    modelTitle: 'Role, project facts and Bailian thinking mode',
     answerLang: (en_: boolean) => `A:${en_ ? 'EN' : 'ZH'}`,
     answerLangTitle: 'AI answer language: Chinese/English',
     micOn: '🎤Rec',
@@ -901,8 +919,8 @@ const en: Dict = {
     model: 'Model (DeepSeek: deepseek-flash; MiMo: mimo-v2.5-pro)',
     apiKey: 'API Key',
     keyKeepPlaceholder: 'leave empty to keep',
-    visionSection: 'Vision model (screenshot Q&A / multimodal answers)',
-    visionHint: 'Toggle Text/Vision in the title bar; the 📷 button only shows in Vision mode.',
+    visionSection: 'Vision model (screenshots)',
+    visionHint: 'Configure vision to show the screenshot button. Other answers always use the text model.',
     visionBaseUrl: 'Base URL (MiMo direct: https://api.xiaomimimo.com/v1; Gemini needs a proxy)',
     visionBaseUrlPlaceholder: 'empty = screenshot Q&A disabled',
     visionModel: 'Vision model (MiMo: mimo-v2.5; Gemini: gemini-2.5-flash; Qwen: qwen-vl-max)',
@@ -945,7 +963,7 @@ const en: Dict = {
     fontLarge: 'Large (19px)',
     otherSection: 'Other',
     otherHint:
-      'The mic toggle and Text/Vision live in the title bar; import the resume/JD per session via “📄Resume” “📋JD” in the right pane (docx/pdf supported).',
+      'The mic toggle and interview settings live in the title bar; import the resume/JD per session via “📄Resume” “📋JD” in the right pane (docx/pdf supported).',
     hotkeyToggle: 'Show/hide hotkey',
     hotkeyShot: 'Screenshot hotkey (region screenshot Q&A, e.g. Control+Shift+S)',
     autoLaunch: 'Start at login',

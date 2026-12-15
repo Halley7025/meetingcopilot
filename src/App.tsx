@@ -19,6 +19,8 @@ import {
   reindexSegments,
   type TranscriptSegment,
 } from '../shared/transcript';
+import { compactHistory, inferJob } from '../shared/answerProfile';
+import { ProfileDialog } from './components/ProfileDialog';
 import { QuestionBuffer, spokenContext } from '../shared/interview';
 import { makeCorrector } from '../shared/terms';
 import { AudioLevel } from './audio/levels';
@@ -52,9 +54,6 @@ export interface HudStats {
 }
 
 const MAX_TURNS = 200;
-// Bound suggestion history independently from actual microphone speech.
-const HISTORY_TURNS = 8;
-
 let seq = 0;
 const uid = (p: string) => `${p}-${++seq}-${Date.now()}`;
 
@@ -87,6 +86,9 @@ export function App() {
   const [showSettings, setShowSettings] = useState(false);
   const [showHealth, setShowHealth] = useState(false);
   const [showDiagnostics, setShowDiagnostics] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const pendingInfo = useRef<{ id?: string; finalAt: number; asrMs?: number } | null>(null);
+  const lastRecognition = useRef<{ finalAt: number; asrMs?: number }>({ finalAt: 0 });
   const [showHelp, setShowHelp] = useState(false);
   const [showHud, setShowHud] = useState(true);
   const [hud, setHud] = useState<HudStats>({ count: 0 });
@@ -161,16 +163,6 @@ export function App() {
     [patchSession],
   );
 
-  const buildHistory = useCallback((): { role: 'user' | 'assistant'; content: string }[] => {
-    const s = sessionsRef.current.find((x) => x.id === currentIdRef.current);
-    if (!s) return [];
-    const done = s.turns.filter((t) => t.status === 'done' && t.kind !== 'translate').slice(-HISTORY_TURNS);
-    return done.flatMap((t) => [
-      { role: 'user' as const, content: t.label },
-      { role: 'assistant' as const, content: '【AI 建议，未确认采用】' + t.text },
-    ]);
-  }, []);
-
   /** Session-specific materials. Older generated memos are not speaker evidence. */
   const currentMaterial = useCallback((): { resume?: string; jd?: string } => {
     const s = sessionsRef.current.find((x) => x.id === currentIdRef.current);
@@ -224,7 +216,13 @@ export function App() {
       appendTurn(sid, { id: requestId, kind: mode, label, text: '', status: 'streaming' });
       if (mode === 'segment' || mode === 'free') maybeTitle(sid, text);
       const material = mode === 'translate' ? {} : currentMaterial();
+      const timing = mode === 'continuous' ? pendingInfo.current : null;
+      if (timing) pendingInfo.current = null;
+      const profile = session.profile ?? { job: 'auto', thinking: 'auto', projects: [] };
       const payload: LlmAskPayload = {
+        preparedId: timing?.id, mergeMs: timing ? Math.max(0, Date.now() - timing.finalAt) : undefined,
+        asrMs: timing?.asrMs,
+        profile: { ...profile, job: profile.job === 'auto' ? inferJob(session.jdText, session.terms?.preset) : profile.job },
         requestId,
         mode,
         question: mode === 'free' ? undefined : question,
@@ -232,13 +230,13 @@ export function App() {
         ...spokenContext(segs),
         answerLength: session.answerLength,
         answerLang: answerLangRef.current,
-        history: mode === 'translate' ? undefined : buildHistory(),
+        history: mode === 'translate' ? undefined : compactHistory(session.turns, label),
         ...material,
         ragScope: mode === 'translate' ? undefined : sessionsRef.current.find((s) => s.id === sid)?.ragScope,
       };
       window.mc.llmAsk(payload);
     },
-    [appendTurn, buildHistory, currentMaterial, maybeTitle],
+    [appendTurn, currentMaterial, maybeTitle],
   );
 
   useEffect(() => {
@@ -259,6 +257,15 @@ export function App() {
   listening.current = autoEnabled;
   const questions = useMemo(() => new QuestionBuffer(text => {
     if (listening.current) askLlm('continuous', text);
+  }, question => {
+    if (pendingInfo.current?.id) window.mc.llmCancel(pendingInfo.current.id);
+    pendingInfo.current = question ? { ...lastRecognition.current } : null;
+    const session = sessionsRef.current.find(s => s.id === currentIdRef.current);
+    if (!question || !pendingInfo.current || !session?.ragScope?.enabled || !settingsRef.current?.rag.enabled) return;
+    const id = uid('prep');
+    pendingInfo.current.id = id;
+    window.mc.prepareRag({ requestId: id, question, ragScope: session.ragScope,
+      recentTranscript: spokenContext(session.segments ?? []).recentTranscript.slice(-3) });
   }), [askLlm]);
   useEffect(() => {
     questions.reset();
@@ -283,7 +290,7 @@ export function App() {
       });
       maybeTitle(sid, question || tRef.current.app.shotQuestion);
       const background = [session.resumeText, session.jdText].filter(Boolean).join('\n\n') || undefined;
-      window.mc.shotAsk({ requestId, question, background, imageDataUrl, ragScope: sessionsRef.current.find((s) => s.id === sid)?.ragScope });
+      window.mc.shotAsk({ requestId, question, thinking: session.profile?.thinking, background, imageDataUrl, ragScope: sessionsRef.current.find((s) => s.id === sid)?.ragScope });
     },
     [appendTurn, currentMaterial, maybeTitle],
   );
@@ -347,7 +354,10 @@ export function App() {
         });
         const sid = currentIdRef.current;
         const corrected = correctRef.current(ev.text);
-        if (listening.current && ev.speaker === 'them') questions.push(corrected);
+        if (listening.current && ev.speaker === 'them') {
+          lastRecognition.current = { finalAt: Date.now(), asrMs: e2eMs >= 0 && e2eMs < 120000 ? e2eMs : undefined };
+          questions.push(corrected);
+        }
         setSessions((list) =>
           list.map((s) =>
             s.id === sid
@@ -387,7 +397,7 @@ export function App() {
           turns: s.turns.map((t) => {
             if (t.id !== ev.requestId) return t;
             if (ev.kind === 'delta') return { ...t, text: t.text + ev.text };
-            if (ev.kind === 'done') return { ...t, text: ev.text || t.text, status: 'done', sources: ev.sources };
+            if (ev.kind === 'done') return { ...t, text: ev.text || t.text, status: 'done', metrics: ev.metrics, sources: ev.sources };
             return { ...t, status: 'error', error: ev.message };
           }),
         })),
@@ -559,12 +569,6 @@ export function App() {
     answerLangRef.current = updated.llm.answerLang;
     prewarm(false); // lang is part of the stable prefix → mark dirty / reheat
   }, [settings, prewarm]);
-
-  const toggleAnswerModel = useCallback(async () => {
-    if (!settings) return;
-    const updated = await window.mc.setSettings({ llm: { answerWithVision: !settings.llm.answerWithVision } });
-    setSettings(updated);
-  }, [settings]);
 
   const selectMic = useCallback(
     async (deviceId: string) => {
@@ -765,7 +769,6 @@ export function App() {
   };
 
   const visionReady =
-    !!settings?.llm.answerWithVision &&
     !!settings?.vision.baseUrl &&
     !!settings?.vision.model &&
     !!settings?.vision.apiKeySet;
@@ -841,13 +844,8 @@ export function App() {
           >
             {t.titlebar.continuous}
           </button>
-          <button
-            className={settings?.llm.answerWithVision ? 'btn btn-on' : 'btn'}
-            onClick={() => void toggleAnswerModel()}
-            {...hintProps(t.titlebar.modelTitle)} aria-pressed={!!settings?.llm.answerWithVision}
-          >
-            {settings?.llm.answerWithVision ? t.titlebar.vision : t.titlebar.textOnly}
-          </button>
+          <button className="btn" disabled={!current} onClick={() => setProfileOpen(true)}
+            {...hintProps(t.titlebar.modelTitle)}>{t.profile.button}</button>
           <button className="btn" onClick={() => void toggleAnswerLang()} {...hintProps(t.titlebar.answerLangTitle)}>
             {t.titlebar.answerLang(settings?.llm.answerLang === 'english')}
           </button>
@@ -983,6 +981,12 @@ export function App() {
         onClose={() => setRagScopeSessionId(null)}
       />}
 
+      {profileOpen && current && <ProfileDialog key={current.id} session={current} settings={settings}
+        onClose={() => setProfileOpen(false)}
+        onSave={profile => {
+          patchSession(current.id, s => ({ ...s, profile }));
+          setProfileOpen(false);
+        }} />}
       {checkingAudio && <AudioCheck micId={settings?.audio.micDeviceId} themId={settings?.audio.themDeviceId}
         onClose={() => setCheckingAudio(false)} />}
       <div className="panes">

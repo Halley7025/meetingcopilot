@@ -9,6 +9,15 @@ export function answerLength(value: AnswerLength | undefined, question: string):
 
 const normalized = (text: string) => text.toLowerCase().replace(/[\s，。？！,.?!、；;]/g, '');
 
+export function mergeDelay(question: string, parts: number) {
+  if (/[，、,：:…]$/.test(question)) return 1600;
+  if (isShortFollowUp(question) && parts === 1) return 320;
+  // Conditional scenarios often have a second clause even after ASR inserted "?".
+  if (parts > 1 || /如果|假如|假设|场景|回调|前提|条件|假定|suppose|what if/i.test(question)) return 1100;
+  if (/[?？]$/.test(question) || /(?:是什么|怎么做|怎么办|吗|呢|的区别|原理)[。.]?$/.test(question)) return 450;
+  return 850;
+}
+
 /** Feed finalized ASR events, never restored bubbles or rerenders. */
 export class QuestionBuffer {
   private parts: string[] = [];
@@ -16,14 +25,16 @@ export class QuestionBuffer {
   private lastAt = 0;
   private sent = new Map<string, number>();
 
-  constructor(private readonly submit: (question: string) => void) {}
+  constructor(private readonly submit: (question: string) => void,
+    private readonly pending?: (question?: string) => void) {}
 
   reset() {
     this.clearPending();
     this.sent.clear();
   }
 
-  private clearPending() {
+  private clearPending(consume = false) {
+    if (!consume) this.pending?.();
     clearTimeout(this.timer);
     this.parts = [];
     this.lastAt = 0;
@@ -46,10 +57,10 @@ export class QuestionBuffer {
     clearTimeout(this.timer);
     this.timer = setTimeout(() => {
       const question = this.parts.reduce(joinTexts, '');
-      this.clearPending();
-      if (!isLikelyQuestion(question)) return;
+      this.clearPending(true);
+      if (!isLikelyQuestion(question)) return this.pending?.();
       const last = this.sent.get(normalized(question));
-      if (last !== undefined && Date.now() - last < (isShortFollowUp(question) ? 2200 : 8000)) return;
+      if (last !== undefined && Date.now() - last < (isShortFollowUp(question) ? 2200 : 8000)) return this.pending?.();
       this.remember(question);
       this.submit(question);
     }, ms);
@@ -77,8 +88,10 @@ export class QuestionBuffer {
       const extra = this.parts.findIndex(part => !isLikelyQuestion(part));
       this.parts.splice(extra >= 0 ? extra : 0, 1);
     }
-    const ask = isLikelyQuestion(this.parts.reduce(joinTexts, ''));
-    this.schedule(!ask ? 3000 : /[，、,：:…]$/.test(line) ? 1800 : 1100);
+    const question = this.parts.reduce(joinTexts, '');
+    const ask = isLikelyQuestion(question);
+    this.pending?.(ask ? question : undefined);
+    this.schedule(ask ? mergeDelay(question, this.parts.length) : 3000);
   }
 }
 

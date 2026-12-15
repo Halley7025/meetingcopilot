@@ -12,6 +12,7 @@ export interface LlmConfig {
   apiKey: string;
   /** Explicit provider override; absent keeps relay request bodies unchanged. */
   thinking?: boolean;
+  bailian?: { enable_thinking?: boolean; max_tokens?: number };
   /** Whole-request deadline, including body consumption. */
   timeoutMs?: number;
 }
@@ -185,6 +186,7 @@ export async function chatStream(
         model: config.model,
         ...thinkingBody(config),
         messages,
+        ...config.bailian,
         stream: true,
         temperature: 0.5,
       }),

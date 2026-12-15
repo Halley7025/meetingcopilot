@@ -30,7 +30,9 @@ import {
 import { AsrHost } from './asrHost';
 import { RagHost } from './ragHost';
 import type { RagStatus } from '../shared/rag';
-import { retrieveForAnswer } from './ragAnswer';
+import { bailianOptions, isBailian, visionOptions } from '../shared/bailian';
+import { answerLength } from '../shared/interview';
+import { PreparedRetrieval, retrieveForAnswer } from './ragAnswer';
 import {
   LocalPythonProbe,
   buildDiagnosticsReport,
@@ -48,7 +50,7 @@ import { isRendererCommand, type TrayCommand, type TrayMenuState } from '../shar
 import { KnowledgeStore } from './knowledge';
 import { SessionStore } from './sessions';
 import { DOC_EXTENSIONS, extractDocText } from './docparse';
-import { chatOnce, chatStream, type ChatResult } from './llm/adapter';
+import { chatOnce, chatStream } from './llm/adapter';
 import { visionChat } from './llm/vision';
 import {
   buildAnswerMessages,
@@ -167,6 +169,7 @@ function bootstrap(): void {
   let ragActiveRoot: string | undefined;
   let ragLifecycle: Promise<unknown> = Promise.resolve();
   let ragStopping: Promise<void> = Promise.resolve();
+  const prepared = new PreparedRetrieval(id => rag.cancel(id));
   const llmControllers = new Map<string, AbortController>();
 
   // One queue owns startup, settings changes, manual scans and rebuilds. Failed
@@ -189,6 +192,7 @@ function bootstrap(): void {
   }
 
   function invalidateRag(): void {
+    prepared.clear();
     ragEpoch += 1;
     ragActiveEpoch = -1;
     ragActiveRoot = undefined;
@@ -787,7 +791,7 @@ function bootstrap(): void {
 
     async function doPrewarm(prefix: string, reason: string): Promise<void> {
       const apiKey = settings.getLlmApiKey();
-      if (!apiKey || settings.data.llm.answerWithVision) return; // vision path ≠ DeepSeek
+      if (!apiKey || isBailian(settings.data.llm.baseUrl)) return; // avoid extra paid probes on Bailian
       lastPrefix = prefix;
       lastPrefixActivity = Date.now();
       try {
@@ -1108,6 +1112,16 @@ function bootstrap(): void {
     ipcMain.on(IPC.appQuit, () => app.quit());
 
     // ---- LLM (R4): streaming answers; key stays in the main process ----
+    const ragKey = (p: Pick<LlmAskPayload, 'question' | 'ragScope'>) =>
+      JSON.stringify([ragEpoch, p.question, p.ragScope]);
+    ipcMain.on(IPC.prepareRag, (event, p: Pick<LlmAskPayload, 'requestId' | 'question' | 'ragScope' | 'recentTranscript'>) => {
+      if (event.sender !== win?.webContents || !p.requestId?.startsWith('prep-') ||
+          !p.question || !p.ragScope?.enabled || !settings.data.rag.enabled || ragActiveEpoch !== ragEpoch) return;
+      prepared.start(p.requestId, ragKey(p), () => retrieveForAnswer({
+        host: rag, requestId: p.requestId, enabled: true, scope: p.ragScope,
+        mode: 'continuous', question: p.question!, recentTranscript: p.recentTranscript,
+      }));
+    });
     ipcMain.on(IPC.llmAsk, (_e, payload: LlmAskPayload) => {
       let ac: AbortController | undefined;
       const sendEv = (ev: LlmEvent) => {
@@ -1116,6 +1130,7 @@ function bootstrap(): void {
       llmControllers.get(payload.requestId)?.abort();
       rag.cancel(payload.requestId);
       const apiKey = settings.getLlmApiKey();
+      const started = performance.now();
       if (!apiKey) {
         sendEv({ requestId: payload.requestId, kind: 'error', message: T().noApiKey });
         return;
@@ -1125,7 +1140,9 @@ function bootstrap(): void {
       llmControllers.set(payload.requestId, controller);
       void (async () => {
         const isTranslate = payload.mode === 'translate';
-        const retrieval = await retrieveForAnswer({
+        const warm = payload.mode === 'continuous' && settings.data.rag.enabled && ragActiveEpoch === ragEpoch
+          ? prepared.take(payload.preparedId, ragKey(payload)) : undefined;
+        const retrieval = await (warm ?? retrieveForAnswer({
           host: rag,
           requestId: payload.requestId,
           enabled: settings.data.rag.enabled && ragActiveEpoch === ragEpoch,
@@ -1133,7 +1150,7 @@ function bootstrap(): void {
           mode: payload.mode,
           question: payload.mode === 'free' ? payload.freeQuestion ?? '' : payload.question ?? '',
           recentTranscript: payload.recentTranscript,
-        });
+        }));
         if (controller.signal.aborted) return;
 
         // session dual-slot material first; the global default KB only fills in
@@ -1146,6 +1163,7 @@ function bootstrap(): void {
           recentTranscript: payload.recentTranscript,
           answerLang: payload.answerLang ?? settings.data.llm.answerLang,
           answerLength: payload.answerLength,
+          profile: payload.profile,
           history: payload.history,
           resume: isTranslate ? undefined : payload.resume,
           jd: isTranslate ? undefined : payload.jd,
@@ -1154,48 +1172,34 @@ function bootstrap(): void {
           retrievedContext: retrieval.context,
         });
 
-        // "answer with multimodal": route through the vision provider (proxy-aware,
-        // non-streaming). Otherwise stream from the text LLM (direct, fastest).
-        const useVision =
-          settings.data.llm.answerWithVision &&
-          payload.mode !== 'translate' &&
-          !!settings.data.vision.baseUrl &&
-          !!settings.data.vision.model &&
-          !!settings.getVisionApiKey();
-
-        // a real answer request refreshes the provider-side prefix cache itself
-        if (!isTranslate && !useVision && payload.mode !== 'free') {
+        // Text requests always stream. Only shotAsk can reach the vision transport.
+        const { baseUrl, model } = settings.data.llm;
+        if (!isTranslate && payload.mode !== 'free') {
           lastPrefix = stablePrefixFor(payload.resume || payload.background, payload.jd);
           lastPrefixActivity = Date.now();
         }
-
-        const result = useVision
-          ? await visionChat(
-              {
-                baseUrl: settings.data.vision.baseUrl!,
-                model: settings.data.vision.model!,
-                apiKey: settings.getVisionApiKey()!,
-                proxyUrl: settings.data.vision.proxyUrl,
-              },
-              messages,
-              controller.signal,
-            ).then((text) => {
-              sendEv({ requestId: payload.requestId, kind: 'delta', text });
-              return { text };
-            })
-          : await chatStream(
-              { baseUrl: settings.data.llm.baseUrl, model: settings.data.llm.model, apiKey },
-              messages,
-              { onDelta: (text) => sendEv({ requestId: payload.requestId, kind: 'delta', text }) },
-              controller.signal,
-            );
-
-        return { result, sources: retrieval.sources };
+        const length = answerLength(payload.answerLength, payload.question ?? '');
+        const options = bailianOptions(baseUrl, model, length, payload.profile?.thinking);
+        if (payload.mode === 'free' || isTranslate) delete options.max_tokens;
+        const modelStart = performance.now();
+        let firstMs: number | undefined;
+        const result = await chatStream({ baseUrl, model, apiKey, bailian: options }, messages, {
+          onDelta(text) {
+            if (text.trim()) firstMs ??= Math.round(performance.now() - modelStart);
+            sendEv({ requestId: payload.requestId, kind: 'delta', text });
+          },
+        }, controller.signal);
+        const metrics = {
+          model, thinking: options.enable_thinking, asrMs: payload.asrMs, mergeMs: payload.mergeMs,
+          retrievalMs: Math.round(retrieval.durationMs), prepared: !!warm, firstMs: firstMs ?? 0,
+          totalMs: Math.round(performance.now() - started) + (payload.mergeMs ?? 0) + (payload.asrMs ?? 0),
+        };
+        return { result, metrics, sources: retrieval.sources };
       })()
         .then((completed) => {
           if (!completed || controller.signal.aborted) return;
           const { result: r, sources } = completed;
-          const u = (r as ChatResult).usage;
+          const u = r.usage;
           if (u) {
             // prewarm acceptance signal: after a warm, hit ≈ prefix length
             console.log(
@@ -1206,6 +1210,7 @@ function bootstrap(): void {
             requestId: payload.requestId,
             kind: 'done',
             text: r.text,
+            metrics: completed.metrics,
             ...(sources.length ? { sources } : {}),
           });
         })
@@ -1219,6 +1224,7 @@ function bootstrap(): void {
         });
     });
     ipcMain.on(IPC.llmCancel, (_e, requestId: string) => {
+      if (requestId.startsWith('prep-')) { prepared.clear(requestId); return; }
       llmControllers.get(requestId)?.abort();
       llmControllers.delete(requestId);
       rag.cancel(requestId);
@@ -1251,7 +1257,8 @@ function bootstrap(): void {
       const apiKey = settings.getLlmApiKey();
       if (!apiKey) throw new Error(T().noApiKeyShort);
       const r = await chatStream(
-        { baseUrl: settings.data.llm.baseUrl, model: settings.data.llm.model, apiKey },
+        { baseUrl: settings.data.llm.baseUrl, model: settings.data.llm.model, apiKey,
+          bailian: { enable_thinking: bailianOptions(settings.data.llm.baseUrl, settings.data.llm.model, 'quick').enable_thinking } },
         buildTranslateMessages(text),
         { onDelta: () => {} },
       );
@@ -1267,6 +1274,7 @@ function bootstrap(): void {
         question: string;
         background?: string;
         imageDataUrl?: string;
+        thinking?: import('../shared/answerProfile').Thinking;
         ragScope?: RagScope;
       }) => {
       let ac: AbortController | undefined;
@@ -1288,6 +1296,7 @@ function bootstrap(): void {
       ac = new AbortController();
       const controller = ac;
       llmControllers.set(payload.requestId, controller);
+      const started = performance.now();
       // region mode provides a pre-cropped image; else capture the full screen
       const imgP = payload.imageDataUrl
         ? Promise.resolve(payload.imageDataUrl)
@@ -1306,8 +1315,9 @@ function bootstrap(): void {
       Promise.all([imgP, retrievalP])
         .then(([dataUrl, retrieval]) => {
           if (controller.signal.aborted) return undefined;
+          const modelStart = performance.now();
           return visionChat(
-            { baseUrl: vision.baseUrl!, model: vision.model!, apiKey, proxyUrl: vision.proxyUrl },
+            { baseUrl: vision.baseUrl!, model: vision.model!, apiKey, proxyUrl: vision.proxyUrl, thinking: payload.thinking },
             buildVisionMessages(
               payload.question,
               dataUrl,
@@ -1315,7 +1325,11 @@ function bootstrap(): void {
               retrieval.context,
             ),
             controller.signal,
-          ).then((text) => ({ text, sources: retrieval.sources }));
+          ).then((text) => ({ text, sources: retrieval.sources, metrics: {
+            model: vision.model!, thinking: visionOptions(vision.baseUrl!, vision.model!, payload.thinking).enable_thinking,
+            retrievalMs: Math.round(retrieval.durationMs), prepared: false,
+            firstMs: Math.round(performance.now() - modelStart), totalMs: Math.round(performance.now() - started),
+          } }));
         })
         .then((result) => {
           if (!result || controller.signal.aborted) return;
@@ -1325,6 +1339,7 @@ function bootstrap(): void {
             requestId: payload.requestId,
             kind: 'done',
             text,
+            metrics: result.metrics,
             ...(sources.length ? { sources } : {}),
           });
         })

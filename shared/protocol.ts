@@ -444,6 +444,7 @@ export type AsrEvent =
 // ---------- Sessions (multi-conversation, persisted) ----------
 
 export interface StoredTurn {
+  metrics?: import('./answerProfile').AnswerMetrics;
   id: string;
   kind: 'segment' | 'continuous' | 'free' | 'translate' | 'vision';
   label: string;
@@ -455,6 +456,7 @@ export interface StoredTurn {
 }
 
 export interface StoredSession {
+  profile?: import('./answerProfile').AnswerProfile;
   answerLength?: import('./interview').AnswerLength;
   terms?: import('./terms').TermSettings;
   id: string;
@@ -487,6 +489,10 @@ export interface SessionsFile {
 // ---------- LLM (R4): renderer <-> main ----------
 
 export interface LlmAskPayload {
+  profile?: import('./answerProfile').AnswerProfile;
+  preparedId?: string;
+  asrMs?: number;
+  mergeMs?: number;
   answerLength?: import('./interview').AnswerLength;
   requestId: string;
   mode: 'segment' | 'continuous' | 'free' | 'translate';
@@ -513,7 +519,7 @@ export interface LlmAskPayload {
 
 export type LlmEvent =
   | { requestId: string; kind: 'delta'; text: string }
-  | { requestId: string; kind: 'done'; text: string; sources?: RagSourceRef[] }
+  | { requestId: string; kind: 'done'; text: string; metrics?: import('./answerProfile').AnswerMetrics; sources?: RagSourceRef[] }
   | { requestId: string; kind: 'error'; message: string };
 
 // ---------- System tray (main -> renderer) ----------
@@ -592,6 +598,7 @@ export const IPC = {
   shotHotkey: 'shot:hotkey',
   /** renderer -> main: start a streaming answer (LlmAskPayload) */
   llmAsk: 'llm:ask',
+  prepareRag: 'llm:prepare-rag',
   /** renderer -> main: screenshot + vision question ({requestId, question}); answer streams on llmEvent */
   shotAsk: 'shot:ask',
   /** renderer -> main: cancel a running request (requestId) */
