@@ -1,231 +1,58 @@
-<div align="center">
-
 # MeetingCopilot
 
-**Real-time meeting & interview copilot for Windows and macOS**
+[简体中文](README.zh-CN.md)
 
-Live transcription of the other side · first-person teleprompter answers · capture protection
+## New features
 
-<a href="https://github.com/JWM0203/MeetingCopilot/stargazers"><img src="https://img.shields.io/github/stars/JWM0203/MeetingCopilot?style=flat-square&logo=github&color=2a6df4" alt="GitHub stars"></a>
-<a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-3da639?style=flat-square" alt="license"></a>
-<a href="https://github.com/JWM0203/MeetingCopilot"><img src="https://img.shields.io/badge/GitHub-repo-181717?style=flat-square&logo=github" alt="GitHub repo"></a>
-<a href="https://gitee.com/jwm0302/MeetingCopilot"><img src="https://img.shields.io/badge/Gitee-China%20mirror-C71D23?style=flat-square&logo=gitee" alt="Gitee mirror"></a>
-<a href="https://www.xiaohongshu.com/discovery/item/6a50df530000000007020f79?source=webshare&xhsshare=pc_web&xsec_token=ABbqtJXWoEQSYl-hNrBxJbXeGEZWoH6YjnAYj97pjKEpo=&xsec_source=pc_share"><img src="https://img.shields.io/badge/小红书-视频效果-ff2442?style=flat-square&logo=xiaohongshu&logoColor=white" alt="小红书视频效果"></a>
-<a href="https://www.xiaohongshu.com/discovery/item/6a50ddc800000000080027a6?source=webshare&xhsshare=pc_web&xsec_token=YBsteWYkixo34xXwfYeNXKL1SFbiOeg7mxQAZyq7wQIc4=&xsec_source=pc_share"><img src="https://img.shields.io/badge/小红书-开源推文-ff2442?style=flat-square&logo=xiaohongshu&logoColor=white" alt="小红书开源推文"></a>
+| Feature | What it does |
+| --- | --- |
+| Streaming answers | Text answers appear as the model generates them. Screenshots go to a separate vision model without switching modes. |
+| Automatic follow-ups | Auto groups questions with nearby conditions. It responds quickly to short follow-ups such as “Why?” and waits longer for multipart questions. |
+| Answer length and Bailian thinking | Choose Quick, Standard or Deep. Standard and Deep show a conclusion and keywords with expandable details when the model follows the requested format. |
+| Roles and project facts | Tailor answers to testing, embedded systems or general roles. The app recognizes project questions, troubleshooting, test scenarios and technical trade-offs. |
+| Speaker context and terminology | The app distinguishes your microphone transcript from the other speaker and AI suggestions. Correct terms with a glossary or edit individual lines. |
+| Audio checks and timing | Check both audio channels for silence or interruptions. Inspect recognition, question grouping, document retrieval and model response times. |
+| Windows region capture and window movement | With capture protection active, select two opposite corners to take a screenshot. The window moves when you release the title bar. |
 
-[简体中文](README.zh-CN.md) · [Download](#download) · [5-minute setup](#5-minute-setup) · [Features](#features) · [ASR Backends](#asr-backends) · [Development](#development) · [License](#license)
+## How to use
 
-</div>
+### 1. Start the updated app
 
-## 0.2.0-beta.2 — release preparation
-
-- **Added:** optional multi-document RAG with per-session document scope (OFF by default), session-deletion undo and TXT export.
-- **Improved:** neutral light/dark glass UI, panel-only transparency with readable text, directly visible Translate/Answer controls and in-window hover hints.
-- **Fixed:** stale selection popups on session changes/clearing, popup clipping at window edges, recovered ASR warnings, audio start/stop cleanup, cross-session async results and provider compatibility. RAG integration includes index integrity, per-file error isolation, scope-before-ranking, worker recovery and real outside-root symlink regression coverage.
-- **Changed:** capture-protection preferences apply on the next launch; current state is shown separately. New/missing preferences default to ON; explicit OFF choices are preserved.
-
-Installers for this update are being prepared; this section does not claim publication. See the [bilingual changelog](CHANGELOG.md) for changes, contribution attribution and limitations, and [UI details](docs/user/UI_UPDATE.md).
-
-## Update notice: protection changes apply on next launch
-
-Capture protection defaults to **ON for new profiles or a missing preference**; an existing explicit OFF choice is preserved. The toolbar separates **current runtime state** from **next-launch preference**. Changing the preference only saves it: it does not change protection now, restart the app, or rebuild the window. After saving, finish your current work, choose **Quit** (not Hide/minimize to tray), then reopen the app to apply it. Until then, the current state is unchanged.
-
-Protection is best-effort, not guaranteed invisibility. Confirm the current state and test your actual sharing/recording app with harmless content before sharing sensitive notes. See [update details and verification limits](docs/user/FEEDBACK_FIXES.md).
-
-## Download
-
-**Just want to use it?** Download the installer — no Node.js, no Python, no commands.
-**Want to hack on it?** Skip to [Development](#development) and run from source.
-
-**[⬇ Get the latest release](https://github.com/JWM0203/MeetingCopilot/releases/latest)**
-
-| File | Type | Best for |
-|---|---|---|
-| `MeetingCopilot-<version>-win-x64.exe` | Installer (NSIS, per-user) | Normal use — Start-menu and desktop shortcuts, upgrades in place |
-| `MeetingCopilot-<version>-win-x64-portable.exe` | Portable | Not installing anything; note that settings still live in `%APPDATA%` |
-
-**Requirements:** Windows 10 / 11 (x64), no administrator rights, plus your own API key(s) — MeetingCopilot is bring-your-own-key and collects no fee.
-
-> ⚠️ **This beta is not code-signed yet**, so Windows SmartScreen will warn you. Confirm the file came from the official release page, then *More info → Run anyway*. Each `.exe` ships a matching `.exe.sha256` with the hash CI computed — verify it with `Get-FileHash .\MeetingCopilot-<version>-win-x64.exe -Algorithm SHA256`.
-
-> 🍎 **macOS:** no packaged build in this release. macOS is supported when run from source — see [INSTALL_MACOS.en.md](docs/user/INSTALL_MACOS.en.md).
-
-**User guides:** [Quick start](docs/user/QUICK_START.en.md) · [API keys](docs/user/API_KEYS.en.md) · [Troubleshooting](docs/user/TROUBLESHOOTING.en.md) · [Windows install & data locations](docs/user/INSTALL_WINDOWS.en.md)
-
----
-
-![Live demo: real-time transcription + auto answer](docs/demo.gif)
-
-*Real capture, no mockup: the interviewer's voice is transcribed while they are still speaking (left, live gray subtitle), and a read-aloud answer grounded in your resume streams in automatically (right).*
-
-### 🎬 3-minute real-world walkthrough
-
-[![Watch the demo video](docs/video-poster.jpg)](docs/MeetingCopilot-demo.mp4)
-
-*Click to watch (with sound): using an English podcast and a Chinese vlog as the "other side" — live transcription of both languages, inline translation, auto answers in Chinese and English, 0.94 s end-to-end latency on screen.*
-
-## 5-minute setup
-
-The first launch opens a setup wizard — a normal, screen-shareable window, so someone can walk you through it remotely. Five steps:
-
-1. **Welcome** — what bring-your-own-key means, what an API key is, and exactly what leaves your machine. Pick 中文 / English here; that becomes the app's language.
-2. **Plan** — *Low latency* (Alibaba Cloud realtime ASR + DeepSeek answers, 2 keys), *Minimal* (MiMo for both, 1 key, Beta), *Transcription only* (1 key), or *Advanced / local* (change nothing, configure it yourself).
-3. **Services** — the provider tutorial is inline: open the key page, paste, "Save and test connection". Keys are encrypted with the OS credential store before they touch disk.
-4. **Connection test** — a live level meter proves the app can hear your computer, plus the optional microphone channel and a checklist of what is still missing.
-5. **Done** — the whole plan is written as one settings update and the main window opens.
-
-![Setup wizard, step 2: choosing a plan](docs/setup-wizard-en.png)
-
-*Step 2 "Plan": each card states plainly how many platforms you have to sign up for and how many keys it needs; "Low latency" is preselected. Local backends stay out of the way behind the "Advanced setup and local modes" link.*
-
-![Setup wizard, step 3: pasting the API keys](docs/setup-keys-en.png)
-
-*Step 3 "Services": one card per service, with the official key page, the official docs and a step-by-step guide right inside it — no hunting through a browser. Paste, press "Save and test connection", and the key is encrypted by the OS credential store before it touches disk.*
-
-Then: play some speech, hit **▶ Start**, click **⚡Ans** on any line. Full walkthrough in [QUICK_START.en.md](docs/user/QUICK_START.en.md).
-
-You can reopen the wizard any time from *⚙ Settings → Run the setup wizard again*, and the in-app **Help & guides** (tray menu or Settings) has the same content offline.
-
-![settings panel, English UI](docs/settings-en.png)
-
-## Features
-
-- 🎧 **Hears the other side directly — no meeting bot.** Windows captures system loopback audio. macOS uses a selectable audio input (choose a virtual device such as BlackHole for meeting/system audio). An independent microphone channel transcribes your own voice separately.
-- ⚡ **Four switchable ASR backend families** — local sidecars (FunASR by default; experimental MOSS-Transcribe 0.9B), local Whisper turbo (offline fallback, DirectML GPU), Alibaba Cloud `fun-asr-realtime`, and MiMo per-segment. FunASR provides live partials; MOSS emits a finalized utterance after a pause.
-- 🌍 **Bilingual (zh / en) out of the box** — the ASR detects Chinese↔English switches automatically mid-meeting, with no settings to touch; one click on the answer-language toggle (`A:EN`) and the teleprompter output flips to English too. Built for English interviews and code-switching conversations.
-- 🌐 **Fully English or Chinese interface** — every label, tooltip, dialog and status message is available in both languages. Switch under *Settings → Appearance → UI Language*; first launch follows your OS language automatically. UI language and answer language are independent, so you can run an English UI while reading Chinese answers, or vice versa.
-- 🧠 **First-person teleprompter answers** — bring your own key, any OpenAI-compatible LLM (DeepSeek recommended). Answers are written to be read aloud verbatim: conclusion first, then 2-3 short points; STAR for behavioral questions; idea → key points → complexity for technical ones. Never invents experience beyond your resume.
-- 📄 **Per-session resume + JD slots** — import `.md/.txt/.docx/.pdf`; parsing happens locally; material included in an answer request is sent to your configured model provider. Question-type detection (behavioral / technical / smalltalk) appends a zero-latency answering hint.
-- 🔁 **Rolling interview memo** — a structured summary (questions asked / facts you claimed / interviewer focus) updates asynchronously after each answer, so a 60-minute interview stays self-consistent while per-request tokens stay flat.
-- 🚀 **Prefix-cache prewarm** — pressing ▶ fires a 1-token request that pre-builds the LLM provider's KV prefix cache, so the first real answer prefills from cache (verified via DeepSeek `prompt_cache_hit_tokens`); kept warm automatically during capture.
-- 🖼️ **Region-screenshot Q&A** — drag-select a screen region and ask your configured vision model about it. Capture protection is best-effort: a known one-frame/taskbar exposure around region selection remains a limitation; test the actual recording route before use.
-- 🥷 **Capture protection** — next-launch content-protection preference plus a global hide/show hotkey; the preference does not toggle protection during the current run. Windows excludes the window from supported captures; macOS cannot guarantee invisibility against modern ScreenCaptureKit clients.
-- 🩺 **Connection tests, service status and local diagnostics** — one click tells you whether a key, the network or the account is at fault (14 normalized error codes), and the diagnostics report is built locally with no keys, transcripts or resume text in it.
-- 🔔 **System tray** — show/hide, start/stop transcription, new session, settings, service status, help and quit, all without a taskbar button. Optional start-at-login, off by default.
-- 🌗 **Dark / light / follow-system themes**, 3-step answer font size, latency HUD, inline translation, multi-session with fully isolated transcript + chat + material per meeting.
-
-| Dark | Light |
-|---|---|
-| ![dark theme, English UI](docs/main-dark-en.png) | ![light theme, English UI](docs/main-light-en.png) |
-
-### One click between the English and Chinese UI
-
-![Switching the UI language from Chinese to English](docs/language-switch.gif)
-
-*Settings → Appearance → UI Language: the whole interface — title bar, panels, tooltips, dialogs — flips instantly. The screenshots above show the English UI; the Chinese one is in [README.zh-CN.md](README.zh-CN.md).*
-
-### Bilingual in one session
-
-![Bilingual demo: automatic zh/en switching](docs/demo-bilingual.gif)
-
-*A Chinese question, then an English one — same session, nothing reconfigured. The local ASR picks up the language switch automatically (both at ~1.6 s), and after one click on `答:EN` the answer streams out in English, still grounded in the same resume.*
-
-![bilingual answer](docs/bilingual.png)
-
-## ASR Backends
-
-| Backend | Latency | Cost | Privacy | Notes |
-|---|---|---|---|---|
-| Aliyun `fun-asr-realtime` *(recommended for packaged users)* | best | pay-per-use | cloud | word-by-word streaming, server-side punctuation, nothing to install |
-| MiMo per-segment | ~1 s/seg | pay-per-use | cloud | simple per-utterance cloud ASR; one key can also serve the answers |
-| **Local FunASR streaming** *(default when running from source)* | ~1.2–1.8 s | free | ✅ fully local | `Fun-ASR-Nano` (zh+en, punctuation) or `paraformer` true streaming (zh-only, snappier subtitles) |
-| MOSS-Transcribe-Diarize 0.9B *(experimental)* | finalized after a pause | free | ✅ fully local | 50+ languages, hotwords, long-form diarization; live mode consumes transcript text only |
-| Local Whisper turbo | ~2 s on supported Windows GPUs | free | ✅ fully local | DirectML on Windows; CPU fallback elsewhere |
-
-**Which one should you pick?** If you installed the packaged build, use a **cloud** backend: it needs one API key and nothing else. The **local** backends are an advanced option — free and fully private, but you have to bring your own Python environment and let the model weights download, and the installer ships neither.
-
-## Local ASR & advanced setup
-
-### Requirements per backend
-
-| Component | Requirement |
-|---|---|
-| OS | Windows 10 / 11, or Apple-silicon macOS 14+ |
-| Cloud ASR *(recommended)* | Alibaba Cloud DashScope API key, or a MiMo key |
-| LLM | Any OpenAI-compatible API key — DeepSeek recommended (fast, cheap, prefix caching) |
-| Local streaming ASR | Python 3.10/3.11 with `funasr` + `torch`; CUDA, Apple MPS, or CPU fallback |
-| Experimental MOSS ASR | isolated Python 3.12 env; NVIDIA CUDA BF16 first, automatic CPU fallback |
-| Local Whisper *(offline fallback)* | `whisper-large-v3-turbo` ONNX weights; DirectML on Windows, CPU elsewhere |
-| Running from source | Node.js ≥ 20 and npm |
-
-Audio capture, Python setup, stealth behavior and hotkeys differ per platform — each OS has its own guide:
-
-| Platform | Audio capture | Stealth | Guide |
-|---|---|---|---|
-| 🪟 **Windows 10 / 11** | system loopback — zero config | window excluded from captures | **[docs/windows/SETUP.md](docs/windows/SETUP.md)** |
-| 🍎 **macOS 14+ (Apple silicon)** | input device + [BlackHole](https://github.com/ExistentialAudio/BlackHole) routing | best-effort (ScreenCaptureKit may capture) | **[docs/macos/SETUP.md](docs/macos/SETUP.md)** |
-
-### Local streaming FunASR
-
-One-time Python environment, then the app **auto-spawns and reaps** the sidecar
-(`tools/funasr_stream_server.py`, `ws://127.0.0.1:10097`) — selecting the preset
-in Settings is all you do. The selected model downloads automatically from
-ModelScope on first run (~880 MB for paraformer, ~1.7 GB for Nano). `--device
-auto` picks CUDA / Apple MPS / CPU with automatic CPU fallback.
-
-- **Windows** (conda env, NVIDIA GPU): see [docs/windows/SETUP.md](docs/windows/SETUP.md#local-streaming-funasr-default-asr-backend)
-- **macOS** (project `.venv`, Apple MPS): see [docs/macos/SETUP.md](docs/macos/SETUP.md#local-streaming-funasr-default-asr-backend)
-
-If your Python lives elsewhere, set `MC_FUNASR_PYTHON` to its full path.
-
-### MOSS-Transcribe-Diarize 0.9B (experimental)
-
-MOSS is a one-shot generative model, not native streaming ASR. MeetingCopilot invokes the isolated `tools/moss_asr_server.py` sidecar after an utterance ends instead of repeatedly decoding a growing buffer. CUDA BF16 is attempted first and initialization failures fall back to CPU; the existing FunASR environment and default remain unchanged.
-
-- **Windows:** see [docs/windows/SETUP.md](docs/windows/SETUP.md#experimental-moss-transcribe-diarize-09b)
-- Custom interpreter: set `MC_MOSS_PYTHON`; force a device with `MC_MOSS_DEVICE=cuda:0` or `cpu`.
-
-### Local Whisper turbo
-
-Place [`onnx-community/whisper-large-v3-turbo-ONNX`](https://huggingface.co/onnx-community/whisper-large-v3-turbo-ONNX) under `<userData>/models/onnx-community/whisper-large-v3-turbo-ONNX/` — `%APPDATA%/MeetingCopilot/` on Windows, `~/Library/Application Support/MeetingCopilot/` on macOS (`encoder_model_fp16.onnx`, `decoder_model_merged_quantized.onnx`, plus config/tokenizer files). The encoder uses DirectML on Windows and CPU elsewhere.
-
-### Cloud endpoints
-
-- **Aliyun DashScope**: endpoint `wss://dashscope.aliyuncs.com/api-ws/v1/inference`, model `fun-asr-realtime` or `paraformer-realtime-v2`.
-- **MiMo**: `https://api.xiaomimimo.com/v1`, model `mimo-v2.5-asr`.
-
-## Privacy
-
-- API keys are encrypted at rest with Electron `safeStorage` (Windows DPAPI / macOS Keychain) and never reach the renderer process.
-- All data (settings / sessions / materials) lives under Electron's per-user `userData` directory (`%APPDATA%/MeetingCopilot/` on Windows and `~/Library/Application Support/MeetingCopilot/` on macOS). No telemetry, no accounts, no server.
-- With the local ASR backends, audio never leaves your machine; with BYOK LLMs, transcripts go only to the provider you configured.
-- The diagnostics report is built locally and contains no keys, transcripts or resume text — it is safe to paste into a public issue.
-
-## Development
+These features are on [`feature/interview-p0-20261215`](https://github.com/Halley7025/meetingcopilot/tree/feature/interview-p0-20261215). If you already have this build, open it and look for **Interview** in the title bar. To run from source, install Node.js 20 or later and npm, then run the following commands.
 
 ```bash
-git clone https://github.com/JWM0203/MeetingCopilot.git
-cd MeetingCopilot
-npm install        # postinstall applies patches/ (transformers.js patch — do not remove)
-npm run build      # builds main + preload + renderer into out/
-npm start          # cross-platform; Windows can also use start.bat
+git clone --branch feature/interview-p0-20261215 --single-branch https://github.com/Halley7025/meetingcopilot.git
+cd meetingcopilot
+npm ci
+npm run dev
 ```
 
-Running from source starts the same first-run wizard as the packaged build. Set `MC_DEV_DEFAULT_LOCAL_ASR=1` to skip it and go straight to the overlay with the local FunASR defaults.
+Use the setup wizard to configure speech recognition and a text model. For screenshot questions, enter the vision endpoint, model name and API key in Settings.
 
-```bash
-npm test            # unit tests (prompt building / VAD / stores / doc parsing / ASR protocol / tray / links)
-npm run typecheck   # dual tsconfig (main + renderer)
-npm run dev         # vite HMR dev mode
-npm run verify      # typecheck + tests + build, the pre-commit gate
-npm run dist:dir    # unpacked build into release/win-unpacked
-npm run dist:win    # nsis + portable installers
-npm run smoke:packaged        # boots the packaged exe and asserts both startup paths
-node tools/rt-asr-smoke.mjs   # streaming-ASR protocol smoke (set MC_RT_URL / MC_RT_KEY)
-```
+### 2. Set up a session
 
-Platform setup for developers (python envs, audio routing, stealth): [docs/windows/SETUP.md](docs/windows/SETUP.md) · [docs/macos/SETUP.md](docs/macos/SETUP.md).
+1. Import your **Resume** and **JD** in the right pane. Open **Interview** and select a role, or use automatic detection based on the job description and glossary.
+2. Select **Add project** and enter your responsibilities, tools, problem, actions and outcome. Record any limits under **Outside my scope or uncertain**, then select **Confirm facts and save**.
+3. To include local documents, enable local knowledge in Settings and choose a folder. Once indexing finishes, open **Library**, enable **Use knowledge in this session**, select documents and click **Apply scope**. Auto searches while it waits for the question to finish.
 
-> 🇨🇳 If npm / Electron downloads are slow in China, create a `.npmrc` containing
-> `registry=https://registry.npmmirror.com` and
-> `electron_mirror=https://npmmirror.com/mirrors/electron/`.
+Transcript questions may send your resume, job description, recent microphone excerpts, facts from up to two projects and relevant document excerpts to the configured text provider. Include only material you can share.
 
-Architecture in one line: Electron main process (window / stealth / tray / IPC / LLM routing / ASR host) → ASR engines inside a **utilityProcess** (never the main process — DirectML inference wedges there) → React renderer (transcript pane + answer session pane); all state lives in plain JSON files, never DOM storage.
+### 3. Check audio and correct transcripts
 
-## Disclaimer
+1. Stop both channels and open **Audio check**. Choose **Other party** and play audio, or choose **Microphone** and speak during **Test 10 s**. The check measures levels locally without saving or transcribing audio.
+2. Click **Start** to capture the other party and turn on **Auto** for new questions. Enable your microphone separately to include your own speech. Click **⚡Ans** beside a missed question.
+3. Open **Terms** and enter one correction per line, such as `py test=Pytest`. Rules apply to future transcripts. For an existing line, select **Edit**, correct the text and choose **Save and answer**.
 
-This tool is intended for personal learning and assistive use. Whether and how real-time assistance may be used in meetings or interviews depends on your local laws and the policies of the other party — you are solely responsible for how you use this software.
+### 4. Adjust answers and inspect delays
 
-## License
+- Select **Quick** at the bottom right for one or two sentences. **Standard** shortens brief follow-ups automatically. Choose **Deep** for a fuller explanation.
+- On supported Bailian models, **Interview → Bailian thinking → Auto** enables thinking only for Deep transcript answers. If a model rejects the extra parameters, select **Provider default** and retry manually.
+- Expand **First text** or **Total** above an answer. First text starts when the model request is sent. Auto totals include available recognition and merge times, counting overlapping retrieval only once. Screenshots show the full vision response time.
 
-**[Apache License 2.0](LICENSE)** — free to use, modify and redistribute, including commercially, under the terms of the license.
+### 5. Capture a region or move the window on Windows
+
+Check that **Current protection** shows **On**. After changing the preference, quit from the system tray and reopen the app.
+
+- **Capture a region** by placing the pointer at one corner and pressing `Ctrl+Shift+S`, then pressing it again at the opposite corner on the same display. The second press captures and sends the crop. You can type a question first or use your customized shortcut.
+- **Cancel** with **Cancel screenshot** or wait 15 seconds. To select by dragging on the primary display, hold `Shift` and click the camera.
+- **Move the window** by dragging the app name or empty title bar and releasing the mouse. Test with your sharing software first, as it may still capture the pointer or window.
