@@ -1,239 +1,58 @@
-<div align="center">
-
 # MeetingCopilot
 
-**Windows / macOS 实时会议与面试助手**
+[English](README.md)
 
-实时转录对方说话 · 第一人称提词式回答 · 采集保护
+## 新增功能
 
-<a href="https://github.com/JWM0203/MeetingCopilot/stargazers"><img src="https://img.shields.io/github/stars/JWM0203/MeetingCopilot?style=flat-square&logo=github&color=2a6df4" alt="GitHub stars"></a>
-<a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-3da639?style=flat-square" alt="license"></a>
-<a href="https://github.com/JWM0203/MeetingCopilot"><img src="https://img.shields.io/badge/GitHub-仓库-181717?style=flat-square&logo=github" alt="GitHub 仓库"></a>
-<a href="https://gitee.com/jwm0302/MeetingCopilot"><img src="https://img.shields.io/badge/Gitee-国内镜像-C71D23?style=flat-square&logo=gitee" alt="Gitee 国内镜像"></a>
-<a href="https://www.xiaohongshu.com/discovery/item/6a50df530000000007020f79?source=webshare&xhsshare=pc_web&xsec_token=ABbqtJXWoEQSYl-hNrBxJbXeGEZWoH6YjnAYj97pjKEpo=&xsec_source=pc_share"><img src="https://img.shields.io/badge/小红书-视频效果-ff2442?style=flat-square&logo=xiaohongshu&logoColor=white" alt="小红书视频效果"></a>
-<a href="https://www.xiaohongshu.com/discovery/item/6a50ddc800000000080027a6?source=webshare&xhsshare=pc_web&xsec_token=YBsteWYkixo34xXwfYeNXKL1SFbiOeg7mxQAZyq7wQIc4=&xsec_source=pc_share"><img src="https://img.shields.io/badge/小红书-开源推文-ff2442?style=flat-square&logo=xiaohongshu&logoColor=white" alt="小红书开源推文"></a>
+| 功能 | 使用效果 |
+| --- | --- |
+| 流式回答与截图分流 | 普通问题由文本模型边生成边显示。截图单独交给视觉模型，无需来回切换。 |
+| 持续答与短追问 | 自动合并相邻问题和补充条件，识别“为什么”“举个例子”等追问。短问句等待更短，复杂问题会多等一会儿。 |
+| 分层回答与百炼思考模式 | 可选极速、标准或深度。标准和深度优先显示结论与关键词，按需展开完整回答。 |
+| 岗位与项目事实库 | 按测试开发、嵌入式或通用岗位组织回答。区分项目经历、故障排查、测试场景、技术选型等题型，并参考已确认的项目事实。 |
+| 发言记忆与术语纠错 | 分开记录对方发言、本人麦克风转录和 AI 建议。支持岗位词典、自定义术语和手动纠错。 |
+| 音频自检与耗时明细 | 分别检查对方音频和麦克风，提示静音或断流。可查看语音识别、问题合并、资料检索和模型响应耗时。 |
+| Windows 截图与窗口移动 | 开启采集保护后，可用两个对角选取截图范围。拖动标题栏时，窗口在松开鼠标后移动。 |
 
-[English](README.md) · [下载](#下载) · [5 分钟快速配置](#5-分钟快速配置) · [功能亮点](#功能亮点) · [转录后端](#转录后端) · [开发](#开发) · [协议](#协议)
+## 使用方法
 
-</div>
+### 1. 启动新版
 
-## 0.2.0-beta.2 — 2026 年 11 月 2 日发布
-
-- **新增：** 可选多文档 RAG 资料库、每会话资料范围（默认关闭）、会话删除撤销与 TXT 导出。
-- **改进：** 深浅中性色玻璃界面、仅调整面板背景的透明度、清晰文字、直接可见的翻译/回答按钮及窗口内悬浮提示。
-- **修复：** 切换会话/清空后的旧选区浮层、窗口边缘浮层裁切、ASR 恢复后的残留警告、音频启停清理、异步结果串会话及服务商兼容。RAG 整合包含索引一致性、逐文件容错、先限定范围再排序、工作进程恢复和真实越界软链接回归测试。
-- **调整：** 采集保护设置改为下次启动生效，当前状态单独显示。新用户或缺少设置时默认开启，已有明确关闭选项保留。
-
-[0.2.0-beta.2 已作为预发布版本发布](https://github.com/JWM0203/MeetingCopilot/releases/tag/v0.2.0-beta.2)，提供未签名的 Windows x64 安装版、免安装版及 SHA256 校验文件，不提供 macOS 安装包。完整变更、贡献来源和限制见[中英文更新记录](CHANGELOG.md)，界面细节见[UI 更新说明](docs/user/UI_UPDATE.md)。
-
-## 贡献致谢
-
-感谢 [@Lupine666](https://github.com/Lupine666) 在 [PR #3](https://github.com/JWM0203/MeetingCopilot/pull/3) 中贡献本地多文档 RAG、资料索引管理、每会话范围与回答引用。本版本在该贡献基础上进行了审查、修复和整合，并非原 PR 直接合并。感谢 [@rcdfrd](https://github.com/rcdfrd) 在 [PR #4](https://github.com/JWM0203/MeetingCopilot/pull/4) 中提出 DeepSeek thinking 控制与模型迁移的兼容性修复，本版本参考了该贡献；该 PR 未直接合并。
-
-## 更新提示：隐身设置改为下次启动生效
-
-采集保护对**新用户或缺少该设置的配置默认开启**；已有用户明确保存的关闭选项会保留。界面分别显示**当前运行状态**和**下次启动设置**。修改开关只保存下次启动的偏好，不会立即改变本次保护状态，也不会自动重启或重建窗口。保存后请先完成当前工作，选择**退出**（不是隐藏或最小化到托盘），再重新打开应用；此前当前状态保持不变。
-
-采集保护是尽力而为，不保证完全隐身。共享敏感内容前，请确认当前状态，并用无敏感信息的示例实测正在使用的共享/录屏软件。详见[更新说明与验证边界](docs/user/FEEDBACK_FIXES.md)。
-
-## 下载
-
-**普通用户**：下载安装包直接用——不需要 Node.js、不需要 Python、不用敲命令。
-**开发者**：跳到 [开发](#开发) 一节，从源码运行。
-
-**[⬇ 下载 0.2.0-beta.2（预发布）](https://github.com/JWM0203/MeetingCopilot/releases/tag/v0.2.0-beta.2)**
-
-| 文件 | 类型 | 适合 |
-|---|---|---|
-| `MeetingCopilot-<版本>-win-x64.exe` | 安装版（NSIS，当前用户） | 常规使用——带开始菜单和桌面快捷方式，可原地升级 |
-| `MeetingCopilot-<版本>-win-x64-portable.exe` | 免安装版 | 不想装东西；注意设置仍保存在 `%APPDATA%` |
-
-**系统要求**：Windows 10 / 11（x64），无需管理员权限，另需你自己的 API Key——MeetingCopilot 采用 BYOK 自带 Key 模式，不代收任何费用。
-
-> ⚠️ **当前 Beta 版本尚未做代码签名**，Windows SmartScreen 会弹出提醒。确认文件来自官方发布页后，点「更多信息」→「仍要运行」。每个 `.exe` 旁都有同名的 `.exe.sha256`（CI 构建时算出的哈希），可用 `Get-FileHash .\MeetingCopilot-<版本>-win-x64.exe -Algorithm SHA256` 核对。
-
-> 🍎 **macOS**：本次没有提供安装包。macOS 支持从源码运行，见 [INSTALL_MACOS.en.md](docs/user/INSTALL_MACOS.en.md)。
-
-**用户文档**：[快速开始](docs/user/QUICK_START.zh-CN.md) · [API Key 指南](docs/user/API_KEYS.zh-CN.md) · [故障排查](docs/user/TROUBLESHOOTING.zh-CN.md) · [Windows 安装与数据位置](docs/user/INSTALL_WINDOWS.zh-CN.md)
-
----
-
-![实时演示：边说边转录 + 自动回答](docs/demo.gif)
-
-*真实录屏（非摆拍）：面试官话还没说完，左栏灰色实时字幕已经跟上；说完自动触发右栏回答，内容严格贴合你的简历、可直接照着念。*
-
-### 🎬 三分钟真实使用实录
-
-[![点击观看演示视频](docs/video-poster.jpg)](docs/MeetingCopilot-demo.mp4)
-
-*点击观看（带声音）：拿一个英文播客和一个中文视频当"对方"——中英双语实时转录、内联翻译、中英文自动回答，屏幕上实测端到端延迟 0.94 秒。*
-
-## 5 分钟快速配置
-
-首次启动会自动打开配置向导——一个普通的、能被屏幕共享看到的窗口，方便别人远程帮你。一共五步：
-
-1. **欢迎**——说明 BYOK 自带 Key 模式、API Key 是什么，以及哪些内容会离开你的电脑。在这里选中文 / English，选中的就是应用界面语言。
-2. **选择方案**——*低延迟推荐*（阿里云百炼实时识别 + DeepSeek 回答，2 个 Key）、*极简配置*（MiMo 一个 Key 兼顾两者，Beta）、*只使用实时转写*（1 个 Key）、*高级配置与本地模式*（什么都不改，自己进设置配）。
-3. **配置服务**——卡片内自带图文教程：打开官方 Key 页面 → 粘贴 → 点「保存并测试连接」。Key 会先用系统凭据服务加密再落盘。
-4. **连接测试**——带音量条的检测卡片确认应用能听到电脑声音，可选启用麦克风通道，并逐项列出还差什么。
-5. **完成**——整套方案作为一次设置写入，主界面随即打开。
-
-![配置向导第 2 步：选择使用方案](docs/setup-wizard.png)
-
-*第 2 步「方案」：两张卡片直接说清楚每种方案要注册几个平台、要几个 Key，默认选中「低延迟推荐」；本地模式不占版面，收在下方的「高级配置与本地模式」链接里。*
-
-![配置向导第 3 步：配置服务](docs/setup-keys.png)
-
-*第 3 步「服务配置」：一项服务一张卡片，官方密钥页面、官方文档、图文教程都在卡片里，不用另开浏览器找。粘贴后点「保存并测试连接」，Key 先经系统凭据服务加密再落盘。*
-
-然后：放一段有人说话的声音，点 **▶ 开始**，在任意一句上点 **⚡答**。完整走查见 [QUICK_START.zh-CN.md](docs/user/QUICK_START.zh-CN.md)。
-
-配置向导随时可以重开：*⚙ 设置 → 重新运行配置向导*；应用内的 **帮助与教程**（托盘菜单或设置里）提供同样内容，离线可读。
-
-![设置面板](docs/settings.png)
-
-## 功能亮点
-
-- 🎧 **直接听对方的声音，不进会**：Windows 采集系统回环音频；macOS 使用可选择的音频输入（会议/系统声音可通过 BlackHole 等虚拟设备路由）。麦克风为独立通道，可单独转录你自己的发言。
-- ⚡ **四类转录后端随心切**：本地侧车（FunASR 默认；MOSS-Transcribe 0.9B 实验）· 本地 Whisper turbo（离线兜底，DirectML GPU）· 阿里云 `fun-asr-realtime`（云端逐字流式）· MiMo 按段。FunASR 说话中即出灰色实时字幕，MOSS 在停顿后整句输出。
-- 🌍 **中英双语开箱即用**：一场会里中英夹着说，转录自动识别语言切换，不用动任何设置；答案语言点一下 `答:EN` 就切成英文提词，照样贴合你的简历——外企英文面试直接用。
-- 🌐 **界面中英文一键切换**：按钮、提示、对话框、状态栏全部有中英两套文案，在 *设置 → 外观 → 界面语言* 里切换；首次启动自动跟随系统语言。界面语言与答案语言互相独立——可以英文界面配中文答案，反之亦然。
-- 🧠 **第一人称提词式回答**：自带 key（BYOK），任何 OpenAI 兼容大模型均可（推荐 DeepSeek）。答案就是你能一字不改念出来的话——先结论后要点；行为题按 STAR 展开；技术题先思路再关键点、必要时给复杂度；绝不编造简历之外的经历。
-- 📄 **简历 / 岗位 JD 双槽按会话导入**：支持 `.md/.txt/.docx/.pdf`，在本地解析；回答请求使用的资料内容会发送给所配置的模型服务商。自动识别题型（行为 / 技术 / 寒暄）并附零延迟提示。
-- **持续答**在采集开始后只处理新收到的对方发言，合并相邻问题和补充条件。短追问也能触发。识别规则可能误判，漏答时可划选转录或点击「⚡答」。
-- **回答长度**在右下角按会话选择。极速只给简答，标准遇到短追问会自动简答。标准和深度支持结论、关键词、可展开的完整回答。模型未按格式输出时显示原文。自由提问和截图保持原有格式。
-- **实际发言记忆**区分对方、麦克风转录和 AI 建议。本人发言摘录取自本会话麦克风转录末尾约 1000 字，随回答请求发送给所选模型。旧版 AI 摘要保留在原会话中，不再作为本人陈述。麦克风需单独开启。
-- **词典与纠错**在转录栏按会话选择测试开发、嵌入式、两类通用或关闭。自定义纠错每行写一条，例如 `派框架=Pytest`。词典只作用于后续定稿文本。已有转录可点「纠错」修改，原文保留在本地会话，导出使用修订文本。
-- **音频自检**在两个采集通道均停止时可用。选择对方音频并播放声音，或选择麦克风说话，检测 10 秒。仅在本机检测音量，不保存、不转录，也不验证识别服务。正常采集时显示电平，长时间静音或音频流中断会提示检查设备。
-- **面试设置**按会话保存通用、测试开发或嵌入式岗位。自动模式参考岗位 JD 和词典。项目事实库可对照简历手动填写，只有确认保存后才生效。转录问题按相关度选取至多两个项目，随请求发送至文本模型。未参与和未确认的内容请明确标注。资料库另需在当前会话勾选启用。
-- **模型和思考模式**普通问题始终走文本流，只有截图发给视觉模型，旧版多模态开关不再参与分流。支持的百炼模型默认仅深度转录答题开启思考，截图默认关闭。可切换强制开启、关闭或跟随服务商。如果模型不接受扩展参数，选择跟随服务商并手动重试。百炼不会额外发送预热请求。
-- **耗时明细**短追问和清晰完整问句分别等待约 320 和 450 毫秒，条件题及片段留出更长时间。持续答在此期间并行检索已启用的资料。展开回答上的计时可看识别估计、合并等待、检索和模型首字。总耗时包含可用的识别和等待时间，并行部分不重复相加。截图显示整段视觉响应时间。
-- **其他服务商的前缀预热**使用 1-token 请求尝试预热缓存，收益取决于模型与服务商。
-- 🖼️ **区域截图问答**：Windows 开启采集保护后，把光标放在选区的一个角，按截图快捷键（默认 Ctrl+Shift+S），再移到同一屏幕的对角按一次。第二次按键时才截图，裁剪后交给视觉模型。点击相机后也可按上述方法选取两点。点击“取消截图”或等待 15 秒可取消。按住 Shift 点击相机可使用原来的主屏拖选，该方式会打开选区窗口并可能改变光标。其他平台或关闭保护时仍使用拖选。
-- **移动窗口**：Windows 开启采集保护时，按住标题栏空白处或应用名称拖动，松开后窗口一次移到目标位置。共享软件仍可能单独捕获鼠标或窗口，请用实际共享方式测试。
-- 🥷 **采集保护**：下次启动生效的内容保护设置，配合全局快捷键隐藏/呼出；修改设置不会立即切换本次运行的保护状态。Windows 可在受支持的采集方式中排除窗口；macOS 面对新版 ScreenCaptureKit 无法保证完全隐身。
-- 🩺 **连接测试、服务状态与本地诊断**：一键分辨是 Key、网络还是账号的问题（14 个统一错误代码）；诊断报告在本机生成，不含 Key、转写和简历内容。
-- 🔔 **系统托盘**：显示/隐藏窗口、开始/停止转写、新建会话、设置、服务状态、帮助、退出，全在托盘菜单里，不占任务栏。开机自动启动为可选项，默认关闭。
-- 🌗 **深色 / 浅色 / 跟随系统**三主题，答案区三档大字体，延迟 HUD，转录内联翻译，多会话隔离（每场会议独立的转录 + 对话 + 资料）。
-
-| 深色 | 浅色 |
-|---|---|
-| ![深色主题](docs/main-dark.png) | ![浅色主题](docs/main-light.png) |
-
-### 界面语言一键切换（中 ⇄ 英）
-
-![界面语言从中文切换到英文](docs/language-switch.gif)
-
-*设置 → 外观 → 界面语言：整个界面——标题栏、面板、悬浮提示、系统对话框——瞬间切换。英文界面截图见 [README.md](README.md)。*
-
-### 同一场会里的中英双语
-
-![双语演示：中英自动切换识别](docs/demo-bilingual.gif)
-
-*先一个中文问题、再一个英文问题——同一会话、零设置改动，本地转录自动识别语言切换（都在 1.6 秒左右上屏）；点一下 `答:EN`，英文答案照样严格贴合同一份简历。*
-
-![英文回答](docs/bilingual.png)
-
-## 转录后端
-
-| 后端 | 延迟 | 费用 | 隐私 | 说明 |
-|---|---|---|---|---|
-| 阿里云 `fun-asr-realtime`（**安装包用户推荐**） | 最佳 | 按量 | 云端 | 逐字流式，服务端断句带标点，零安装 |
-| MiMo 按段 | ~1 s/段 | 按量 | 云端 | 简单的按句云端转录；同一个 Key 还能兼顾 AI 回答 |
-| **本地 FunASR 流式**（源码运行时的默认值） | ~1.2–1.8 s | 免费 | ✅ 完全本地 | `Fun-ASR-Nano`（中英双优+标点）或 `paraformer` 真流式（纯中文，字幕更跟手） |
-| MOSS-Transcribe-Diarize 0.9B（实验） | 停顿后整句 | 免费 | ✅ 完全本地 | 50+ 语言、热词、长会议/说话人分离能力；本应用实时模式只取转写文本 |
-| 本地 Whisper turbo | Windows 支持的 GPU 上约 2 s | 免费 | ✅ 完全本地 | Windows 用 DirectML；其他平台 CPU 回退 |
-
-**该选哪个？** 用安装包的话就用**云端**后端：填一个 API Key 就能跑，别的什么都不用装。**本地**后端属于进阶选项——免费、完全私密，但需要你自己准备 Python 环境并等模型权重下载，安装包不包含这些。
-
-## 本地 ASR 与高级配置
-
-### 各后端的环境要求
-
-| 组件 | 要求 |
-|---|---|
-| 操作系统 | Windows 10 / 11，或 Apple 芯片 macOS 14+ |
-| 云端转录（**推荐**） | 阿里云百炼（DashScope）key，或 MiMo key |
-| 大模型 | 任意 OpenAI 兼容 API key——推荐 DeepSeek（快、便宜、带前缀缓存） |
-| 本地流式转录 | Python 3.10/3.11 + `funasr` + `torch`；支持 CUDA、Apple MPS 或 CPU 回退 |
-| MOSS 实验转录 | 独立 Python 3.12 环境；NVIDIA CUDA BF16 优先，失败自动回退 CPU |
-| 本地 Whisper（离线兜底） | `whisper-large-v3-turbo` ONNX 权重；Windows 用 DirectML，其他平台用 CPU |
-| 从源码运行 | Node.js ≥ 20 与 npm |
-
-音频采集方式、Python 环境、隐身行为和快捷键因系统而异——每个系统有自己目录下的专属指南：
-
-| 平台 | 音频采集 | 隐身 | 指南 |
-|---|---|---|---|
-| 🪟 **Windows 10 / 11** | 系统回环——零配置 | 窗口对采集不可见 | **[docs/windows/SETUP.zh-CN.md](docs/windows/SETUP.zh-CN.md)** |
-| 🍎 **macOS 14+（Apple 芯片）** | 输入设备 + [BlackHole](https://github.com/ExistentialAudio/BlackHole) 路由 | 尽力而为（ScreenCaptureKit 可能捕获） | **[docs/macos/SETUP.zh-CN.md](docs/macos/SETUP.zh-CN.md)** |
-
-### 本地流式 FunASR
-
-一次性配好 Python 环境后，应用会**自动拉起并回收**引擎（`tools/funasr_stream_server.py`，`ws://127.0.0.1:10097`）——在设置里选中预设即可。当前选中的模型首次运行时从 ModelScope 自动下载（paraformer 约 880 MB，Nano 约 1.7 GB）。`--device auto` 自动选择 CUDA / Apple MPS / CPU，失败自动退回 CPU。
-
-- **Windows**（conda 环境，NVIDIA 显卡）：见 [docs/windows/SETUP.zh-CN.md](docs/windows/SETUP.zh-CN.md#本地流式-funasr默认转录后端)
-- **macOS**（项目 `.venv`，Apple MPS）：见 [docs/macos/SETUP.zh-CN.md](docs/macos/SETUP.zh-CN.md#本地流式-funasr默认转录后端)
-
-Python 装在别处时，设置环境变量 `MC_FUNASR_PYTHON` 指向完整路径即可。
-
-### MOSS-Transcribe-Diarize 0.9B（实验）
-
-MOSS 是整段生成模型，不是原生流式 ASR。本应用会在一句话结束后调用独立侧车 `tools/moss_asr_server.py`，避免高频重跑造成显存抖动。默认优先使用 CUDA BF16，CUDA 初始化或推理失败时回退 CPU；现有 FunASR 环境和默认设置完全不变。
-
-- **Windows**：见 [docs/windows/SETUP.zh-CN.md](docs/windows/SETUP.zh-CN.md#实验moss-transcribe-diarize-09b)
-- 自定义解释器：设置 `MC_MOSS_PYTHON`；强制设备可设置 `MC_MOSS_DEVICE=cuda:0` 或 `cpu`。
-
-### 本地 Whisper turbo
-
-把 [`onnx-community/whisper-large-v3-turbo-ONNX`](https://huggingface.co/onnx-community/whisper-large-v3-turbo-ONNX) 放到 `<userData>/models/onnx-community/whisper-large-v3-turbo-ONNX/`——Windows 为 `%APPDATA%/MeetingCopilot/`，macOS 为 `~/Library/Application Support/MeetingCopilot/`（`encoder_model_fp16.onnx`、`decoder_model_merged_quantized.onnx` 及 config/tokenizer 等文件）。编码器在 Windows 走 DirectML，其他平台走 CPU。
-
-### 云端接入地址
-
-- **阿里云百炼**：地址 `wss://dashscope.aliyuncs.com/api-ws/v1/inference`，模型 `fun-asr-realtime` 或 `paraformer-realtime-v2`。
-- **MiMo**：`https://api.xiaomimimo.com/v1`，模型 `mimo-v2.5-asr`。
-
-## 隐私
-
-- API key 使用 Electron `safeStorage`（Windows DPAPI / macOS Keychain）加密落盘，永远不进渲染进程。
-- 全部数据位于 Electron 的用户数据目录（Windows：`%APPDATA%/MeetingCopilot/`；macOS：`~/Library/Application Support/MeetingCopilot/`）。无遥测、无账号、无服务器。
-- 用本地转录后端时，音频不出你的电脑；大模型自带 key，转录文本只发给你自己配置的服务商。
-- 诊断报告在本机生成，不含 Key、转写和简历内容，可以直接贴到公开 issue。
-
-## 开发
+新增功能位于 [`feature/interview-p0-20261215`](https://github.com/Halley7025/meetingcopilot/tree/feature/interview-p0-20261215)。已安装新版可直接打开，确认顶部有「面试设置」。从源码运行需先安装 Node.js 20 或更高版本及 npm。
 
 ```bash
-git clone https://github.com/JWM0203/MeetingCopilot.git
-cd MeetingCopilot
-npm install        # postinstall 自动应用 patches/（transformers.js 补丁，勿删）
-npm run build      # 构建 main + preload + renderer 到 out/
-npm start          # 跨平台；Windows 也可使用 start.bat
+git clone --branch feature/interview-p0-20261215 --single-branch https://github.com/Halley7025/meetingcopilot.git
+cd meetingcopilot
+npm ci
+npm run dev
 ```
 
-从源码运行同样会先进配置向导。设置 `MC_DEV_DEFAULT_LOCAL_ASR=1` 可跳过向导，直接用本地 FunASR 默认值进入主界面。
+首次启动按向导配置语音识别和文本模型。需要截图问答时，在设置中填写视觉模型的服务地址、模型名和 API Key。
 
-```bash
-npm test            # 单元测试（prompt 组装 / VAD / 持久化 / 文档解析 / 流式协议 / 托盘 / 链接）
-npm run typecheck   # 双 tsconfig（主进程 + 渲染层）
-npm run dev         # vite HMR 开发模式
-npm run verify      # typecheck + 测试 + 构建，提交前的统一闸门
-npm run dist:dir    # 免打包构建到 release/win-unpacked
-npm run dist:win    # 生成 nsis 安装包与免安装版
-npm run smoke:packaged        # 启动打包后的 exe，验证两条启动路径
-node tools/rt-asr-smoke.mjs   # 流式转录协议冒烟（需设 MC_RT_URL / MC_RT_KEY）
-```
+### 2. 准备当前会话
 
-开发者的分平台环境配置（Python 环境、音频路由、隐身）：[docs/windows/SETUP.zh-CN.md](docs/windows/SETUP.zh-CN.md) · [docs/macos/SETUP.zh-CN.md](docs/macos/SETUP.zh-CN.md)。
+1. 在右栏导入「简历」和「JD」。打开顶部「面试设置」，选择岗位，或让应用根据 JD 和词典自动判断。
+2. 点击「新增项目」，填写本人职责、技术栈、遇到的问题、实际行动和结果。把职责之外的内容写在「未参与或不确定」中，点击「保存并确认事实」。
+3. 如需引用本地文档，在设置中启用本地知识库并选择文件夹。索引就绪后，打开右栏「资料库」，勾选「本会话使用知识库」，选择文档并点击「应用范围」。持续答会在等待问题说完时同步检索。
 
-> 🇨🇳 国内 npm / Electron 下载慢时，在项目根目录建 `.npmrc`：
-> `registry=https://registry.npmmirror.com` 和
-> `electron_mirror=https://npmmirror.com/mirrors/electron/`。
+转录答题时，应用会向配置的文本模型发送相关上下文，其中可能包含简历、JD、本人发言摘录、最多两个项目的事实和选中的文档片段。请只添加允许发送的资料。
 
-架构一句话：Electron 主进程（窗口 / 隐身 / 托盘 / IPC / LLM 路由 / ASR 宿主）→ ASR 引擎全部跑在 **utilityProcess** 里（绝不进主进程——DirectML 推理在主进程会挂死）→ React 渲染层（左转录 + 右回答双栏）；所有状态存本地 JSON 文件，绝不用 DOM 存储。
+### 3. 自检、转录与纠错
 
-## 免责声明
+1. 先停止两个音频通道，点击「音频自检」。选择「对方音频」并播放声音，或选择「麦克风」并说话，再点击「检测 10 秒」。自检只在本机测量音量，不保存或转录音频。
+2. 点击「开始」采集对方声音，开启「持续答」自动回答新问题。需要记录自己的发言时，单独打开「麦克风」。漏答时点击转录旁的「⚡答」。
+3. 打开「词典」，每行填写一条纠错规则，例如 `派框架=Pytest`。规则只影响后续转录。已有内容可点「纠错」，修改后选择「保存并回答」。
 
-本工具面向个人学习与辅助用途。会议 / 面试中能否使用实时辅助，取决于你所在地的法律与对方的规则——使用本软件产生的一切后果由使用者自行承担。
+### 4. 调整回答与查看耗时
 
-## 协议
+- 右下角选择「极速」获取一两句简答。「标准」遇到短追问会自动简答。「深度」适合需要展开分析的问题。
+- 使用支持思考切换的百炼模型时，「面试设置」中的「自动」仅对深度转录回答开启思考。若模型拒绝扩展参数，切换到「跟随服务商」并手动重试。
+- 点击回答上方的「模型首字」或「总耗时」展开明细。模型首字从发出请求算起。持续答总耗时还包含可用的识别和合并等待时间，并行检索不重复计时。截图显示整段视觉响应时间。
 
-**[Apache License 2.0](LICENSE)**——在协议条款下可自由使用、修改、再分发，包括商业用途。
+### 5. 在 Windows 上截图和移动窗口
+
+确认顶部显示「当前保护：开」。修改保护设置后，需从托盘退出应用再重新打开。
+
+- **截图提问**　可先在右下角输入问题。把光标移到选区一角，按 `Ctrl+Shift+S`，再移到同一屏幕的对角按一次。第二次按键时才截图并发送选区。若改过快捷键，请使用自定义按键。
+- **取消或拖选**　点击「取消截图」或等待 15 秒。要改用主屏拖选，按住 `Shift` 点击相机按钮。
+- **移动窗口**　按住标题栏空白处或应用名称拖动，松开鼠标完成移动。共享软件仍可能捕获指针或窗口，请先用实际共享方式测试。
