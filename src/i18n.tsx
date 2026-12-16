@@ -12,6 +12,28 @@ import type { ProviderTestCode, UiLang } from '../shared/protocol';
  *  - deep engine diagnostics (they surface verbatim from the ASR/sidecar layer)
  */
 const zh = {
+  profile: {
+    button: '面试设置', title: '本会话的回答偏好', role: '岗位', auto: '自动识别', general: '通用',
+    thinking: '百炼思考模式', adaptive: '自动 · 仅深度答题开启', off: '关闭思考', on: '开启思考', provider: '跟随服务商',
+    routes: '普通问题流式回答，截图单独使用视觉模型。自动模式下截图关闭思考。', unsupported: '当前文本模型使用服务商默认参数。',
+    projects: '项目事实库', add: '新增项目', remove: '移除项目', confirm: '保存并确认事实', missing: '请填写项目名称或移除空项目。',
+    note: '只填写真实经历。保存在当前会话，转录答题时最多选取两个项目发送给模型。可对照简历填写，未确认的内容请留空。',
+    reference: '查看已导入的简历', fields: ['项目名称','本人职责','技术栈','遇到的问题','实际行动','真实结果','未参与或不确定'],
+    visionTime: '视觉响应', first: '模型首字', total: '总耗时', asr: '识别', merge: '合并等待', lookup: '本地检索', parallel: '（与等待并行）',
+  },
+  interview: {
+    length: '转录答题长度 · 标准模式下短追问自动用极速回答', quick: '极速', standard: '标准', deep: '深度',
+    full: '完整回答', terms: '词典', edit: '纠错', original: '原文', corrected: '已纠错', ask: '保存并回答',
+    auto: '通用及两类岗位', testing: '测试开发', embedded: '嵌入式', off: '关闭纠错',
+    custom: '每行填写“误识别词=正确术语”。应用于本会话后续转录，也会参考简历和 JD 中的技术词拼写。',
+    invalid: '请用“原词=新词”，每个词限 60 字。', preset: '术语范围', edited: '修改转录',
+    waiting: '正在聆听，等待对方发言', received: '已收到声音，等待转录', transcribing: '正在识别…',
+    quiet: '持续未检测到声音，请检查播放设备和音量', noFrames: '音频流中断，请检查设备并重新开始',
+    check: '音频自检', system: '对方音频', mic: '麦克风', test: '检测 10 秒', stopTest: '结束检测',
+    checkNote: '播放一段声音，或选择麦克风后说话。仅在本机测量音量，不保存、不转录。请先停止正在使用的采集。',
+    signal: '已检测到声音', silence: '未检测到有效声音，请检查设备和音量', failed: '无法打开设备，请检查连接和权限',
+    starting: '正在连接设备…', noAudio: '未收到音频数据，请检查设备', close: '关闭',
+  },
   rag: {
     library: '资料库', sources: (n: number) => `参考资料 (${n})`,
     title: '本地多文档知识库（可选）', enable: '启用本地知识库',
@@ -59,7 +81,7 @@ const zh = {
     continuousTitle: '持续模式：对方提问时自动追加一条回答建议（只在像问题时触发）',
     vision: '多模态',
     textOnly: '纯文本',
-    modelTitle: '回答用的模型：纯文本大模型（快） ⇄ 多模态模型（可截图问答）',
+    modelTitle: '岗位、项目事实库与百炼思考模式',
     answerLang: (en: boolean) => `答:${en ? 'EN' : '中'}`,
     answerLangTitle: 'AI 回答语言：中/英切换',
     micOn: '🎤录音中',
@@ -75,6 +97,11 @@ const zh = {
     protectionUpdate: '更新：隐身设置改为下次启动生效，新安装默认开启；已有明确关闭设置保留。请先保存工作，再正常退出并重新打开应用。隐藏到托盘不会生效，不会自动重启。采集保护并非绝对隐身，请测试实际共享/录屏。',
     protectionSaveFailed: '下次启动设置保存失败，未确认保存成功；当前保护状态不变，请重试。',
     protectionUnknown: '采集保护：状态未知',
+    protectedControls: 'Windows 采集保护 · 拖动标题栏，松开后移动。截图时在两个对角各按一次截图快捷键，Shift + 点击相机可拖选。保护设置重启后生效，请先实测共享效果。',
+    cornerHint: (step: 'first' | 'second', key: string) =>
+      `将鼠标移到${step === 'first' ? '选区的第一个角' : '同一屏幕的对角'}，按 ${key}${step === 'second' ? ' 截图并提问' : ''}。15 秒内未完成将自动取消。`,
+    cancelShot: '取消截图',
+    shortcutUnavailable: '截图快捷键未设置或已被占用。请在设置中更换快捷键，或按住 Shift 点击相机使用拖选。',
     protectionFailed: '采集保护更改未生效或无法确认。当前不能依赖它隐藏窗口；请停止共享敏感内容，重启应用后重新测试实际录屏/共享。',
     stealthTitle: '窗口采集保护（尽力而为）：请先用实际共享或录屏测试；不会隐藏光标或切换焦点',
     stealthMacTitle: '采集保护：macOS 新版 ScreenCaptureKit 仍可能捕获窗口，不能保证完全隐身',
@@ -141,7 +168,7 @@ const zh = {
     emptyDone: '本次生成已结束，未生成回答。',
     freePlaceholder: '随便问：基于当前对话向 AI 提问…',
     ask: '问',
-    shotTitle: '截图框选问视觉模型（拉框选区域，输入框内容作为问题）',
+    shotTitle: '截图并用输入框内容提问。Windows 保护模式下用快捷键选两个角，Shift + 点击可拖选。',
   },
   status: {
     state: {
@@ -405,8 +432,8 @@ const zh = {
     model: '模型（DeepSeek 用 deepseek-flash；MiMo 用 mimo-v2.5-pro）',
     apiKey: 'API Key',
     keyKeepPlaceholder: '留空则不修改',
-    visionSection: '视觉模型（截图问答 / 多模态回答）',
-    visionHint: '纯文本/多模态切换在标题栏；截图按钮仅多模态模式显示。',
+    visionSection: '视觉模型（截图问答）',
+    visionHint: '配置后显示截图按钮。普通问题始终使用文本模型。',
     visionBaseUrl: 'Base URL（MiMo 直连 https://api.xiaomimimo.com/v1；Gemini 需填代理）',
     visionBaseUrlPlaceholder: '留空则截图问答不可用',
     visionModel: '视觉模型名（MiMo: mimo-v2.5；Gemini: gemini-2.5-flash；Qwen: qwen-vl-max）',
@@ -449,7 +476,7 @@ const zh = {
     fontLarge: '大（19px）',
     otherSection: '其他',
     otherHint:
-      '麦克风开关与多模态切换在标题栏；简历/岗位JD 在右栏「📄简历」「📋JD」按会话导入（支持 docx/pdf）。',
+      '麦克风开关与面试设置在标题栏；简历/岗位JD 在右栏「📄简历」「📋JD」按会话导入（支持 docx/pdf）。',
     hotkeyToggle: '呼出/隐藏快捷键',
     hotkeyShot: '截图快捷键（框选截图问答，如 Control+Shift+S）',
     autoLaunch: '开机自动启动',
@@ -465,6 +492,28 @@ const zh = {
 export type Dict = typeof zh;
 
 const en: Dict = {
+  profile: {
+    button: 'Interview', title: 'Session preferences', role: 'Role', auto: 'Auto', general: 'General',
+    thinking: 'Bailian thinking', adaptive: 'Auto · deep answers only', off: 'Thinking off', on: 'Thinking on', provider: 'Provider default',
+    routes: 'Text answers stream. Screenshots use the vision model, with thinking off in Auto mode.', unsupported: 'This text model uses provider defaults.',
+    projects: 'Project facts', add: 'Add project', remove: 'Remove project', confirm: 'Confirm facts and save', missing: 'Name the project or remove the empty entry.',
+    note: 'Enter verified facts only. Saved in this session. Up to two projects are sent for transcript answers. Check your resume and leave unknowns blank.',
+    reference: 'View imported resume', fields: ['Project','My role','Technology','Problem','Actions','Outcome','Outside my scope or uncertain'],
+    visionTime: 'Vision response', first: 'First text', total: 'Total', asr: 'ASR', merge: 'Merge delay', lookup: 'Retrieval', parallel: '(overlapped)',
+  },
+  interview: {
+    length: 'Transcript answer length · Standard uses quick replies for short follow-ups', quick: 'Quick', standard: 'Standard', deep: 'Deep',
+    full: 'Full answer', terms: 'Terms', edit: 'Edit', original: 'Original', corrected: 'Corrected', ask: 'Save and answer',
+    auto: 'General and both roles', testing: 'Testing', embedded: 'Embedded', off: 'Off',
+    custom: 'One misheard term=correction per line. Applies to future transcript lines in this session, using technical spellings from the resume and JD.',
+    invalid: 'Use original=correction, up to 60 characters per term.', preset: 'Glossary', edited: 'Edit transcript',
+    waiting: 'Listening for speech', received: 'Audio received, waiting for text', transcribing: 'Transcribing…',
+    quiet: 'No sound detected. Check the playback device and volume.', noFrames: 'Audio interrupted. Check your device and restart capture.',
+    check: 'Audio check', system: 'Other party', mic: 'Microphone', test: 'Test 10 s', stopTest: 'End test',
+    checkNote: 'Play audio or select the mic and speak. Level check only, no recording or transcription. Stop live capture first.',
+    signal: 'Sound detected', silence: 'No audible signal. Check device and volume.', failed: 'Cannot open device. Check connection and permissions.',
+    starting: 'Connecting…', noAudio: 'No audio data. Check your device.', close: 'Close',
+  },
   rag: {
     library: 'Library', sources: (n: number) => `Sources (${n})`,
     title: 'Local multi-document knowledge (optional)', enable: 'Enable local knowledge',
@@ -514,7 +563,7 @@ const en: Dict = {
       'Continuous mode: auto-append an answer suggestion whenever the other party asks something question-like',
     vision: 'Vision',
     textOnly: 'Text',
-    modelTitle: 'Answering model: text-only LLM (fast) ⇄ multimodal model (screenshot Q&A)',
+    modelTitle: 'Role, project facts and Bailian thinking mode',
     answerLang: (en_: boolean) => `A:${en_ ? 'EN' : 'ZH'}`,
     answerLangTitle: 'AI answer language: Chinese/English',
     micOn: '🎤Rec',
@@ -531,6 +580,11 @@ const en: Dict = {
     protectionUpdate: 'Update: protection changes take effect next launch. New installs default to On; an existing Off choice is preserved. Save your work, then Quit normally and reopen. Hiding to the tray does not apply changes; no automatic restart. Protection is best-effort: test your actual sharing/recording route.',
     protectionSaveFailed: 'The next-launch setting could not be confirmed saved. Current protection is unchanged; please retry.',
     protectionUnknown: 'Capture protection: unknown',
+    protectedControls: 'Windows capture protection · Drag the title bar and release to move. Press the screenshot shortcut at opposite corners, or Shift-click the camera to drag. Restart to apply changes. Test sharing first.',
+    cornerHint: (step: 'first' | 'second', key: string) =>
+      `Point to ${step === 'first' ? 'the first corner' : 'the opposite corner on the same display'} and press ${key}${step === 'second' ? ' to capture and ask' : ''}. Selection expires after 15 seconds.`,
+    cancelShot: 'Cancel screenshot',
+    shortcutUnavailable: 'Screenshot shortcut missing or in use. Change it in Settings or Shift-click the camera to drag.',
     protectionFailed: 'Capture protection could not be applied or confirmed. Do not rely on it to hide this window. Stop sharing sensitive content, restart the app, and test your actual recording/sharing route again.',
     stealthTitle: 'Best-effort window capture protection: test your actual sharing/recording app; cursor and focus changes are not hidden',
     stealthMacTitle:
@@ -599,7 +653,7 @@ const en: Dict = {
     emptyDone: 'Generation ended without an answer.',
     freePlaceholder: 'Ask anything about the current conversation…',
     ask: 'Ask',
-    shotTitle: 'Screenshot a region and ask the vision model (input text becomes the question)',
+    shotTitle: 'Ask about a region using the input text. On protected Windows, use the shortcut at two corners or Shift-click to drag.',
   },
   status: {
     state: {
@@ -865,8 +919,8 @@ const en: Dict = {
     model: 'Model (DeepSeek: deepseek-flash; MiMo: mimo-v2.5-pro)',
     apiKey: 'API Key',
     keyKeepPlaceholder: 'leave empty to keep',
-    visionSection: 'Vision model (screenshot Q&A / multimodal answers)',
-    visionHint: 'Toggle Text/Vision in the title bar; the 📷 button only shows in Vision mode.',
+    visionSection: 'Vision model (screenshots)',
+    visionHint: 'Configure vision to show the screenshot button. Other answers always use the text model.',
     visionBaseUrl: 'Base URL (MiMo direct: https://api.xiaomimimo.com/v1; Gemini needs a proxy)',
     visionBaseUrlPlaceholder: 'empty = screenshot Q&A disabled',
     visionModel: 'Vision model (MiMo: mimo-v2.5; Gemini: gemini-2.5-flash; Qwen: qwen-vl-max)',
@@ -909,7 +963,7 @@ const en: Dict = {
     fontLarge: 'Large (19px)',
     otherSection: 'Other',
     otherHint:
-      'The mic toggle and Text/Vision live in the title bar; import the resume/JD per session via “📄Resume” “📋JD” in the right pane (docx/pdf supported).',
+      'The mic toggle and interview settings live in the title bar; import the resume/JD per session via “📄Resume” “📋JD” in the right pane (docx/pdf supported).',
     hotkeyToggle: 'Show/hide hotkey',
     hotkeyShot: 'Screenshot hotkey (region screenshot Q&A, e.g. Control+Shift+S)',
     autoLaunch: 'Start at login',

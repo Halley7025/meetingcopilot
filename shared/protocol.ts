@@ -11,6 +11,10 @@ export type { TrayCommand, TrayRendererCommand } from './trayMenu';
 import type { RagDocumentStatus, RagScope, RagSourceRef, RagStatus } from './rag';
 export type { RagDocumentStatus, RagScope, RagSourceRef, RagStatus } from './rag';
 
+export type ShotPoint = { x: number; y: number };
+export type RegionOptions = { first?: ShotPoint; drag?: boolean };
+export type RegionStep = 'first' | 'second' | null;
+
 export interface ContentProtectionResult {
   ok: boolean;
   requested: boolean;
@@ -254,6 +258,7 @@ export interface SettingsFile {
 export interface PublicSettings {
   /** Runtime Electron acknowledgement only; not capture-exclusion proof. */
   contentProtection?: ContentProtectionResult;
+  shotHotkeyAvailable?: boolean;
   version: 2;
   /**
    * true when the OS credential store is unavailable and API keys can only be
@@ -439,6 +444,7 @@ export type AsrEvent =
 // ---------- Sessions (multi-conversation, persisted) ----------
 
 export interface StoredTurn {
+  metrics?: import('./answerProfile').AnswerMetrics;
   id: string;
   kind: 'segment' | 'continuous' | 'free' | 'translate' | 'vision';
   label: string;
@@ -450,6 +456,9 @@ export interface StoredTurn {
 }
 
 export interface StoredSession {
+  profile?: import('./answerProfile').AnswerProfile;
+  answerLength?: import('./interview').AnswerLength;
+  terms?: import('./terms').TermSettings;
   id: string;
   name: string;
   createdAt: number;
@@ -466,7 +475,7 @@ export interface StoredSession {
   resumeText?: string;
   jdName?: string;
   jdText?: string;
-  /** rolling interview memo (P1): ≤800-char structured summary, async-updated */
+  /** Legacy generated summary. Never used as evidence of the candidate's speech. */
   memo?: string;
   /** optional in old files; SessionStore normalizes absence to disabled */
   ragScope?: RagScope;
@@ -480,6 +489,11 @@ export interface SessionsFile {
 // ---------- LLM (R4): renderer <-> main ----------
 
 export interface LlmAskPayload {
+  profile?: import('./answerProfile').AnswerProfile;
+  preparedId?: string;
+  asrMs?: number;
+  mergeMs?: number;
+  answerLength?: import('./interview').AnswerLength;
   requestId: string;
   mode: 'segment' | 'continuous' | 'free' | 'translate';
   /** the sentence to answer (segment) or text to translate (translate) */
@@ -497,7 +511,7 @@ export interface LlmAskPayload {
   /** dual-slot session material (P0-2) */
   resume?: string;
   jd?: string;
-  /** rolling interview memo (P1) */
+  /** Excerpt of the current session's actual microphone transcript. */
   memo?: string;
   /** per-session local-library scope; omitted/disabled preserves legacy behavior */
   ragScope?: RagScope;
@@ -505,7 +519,7 @@ export interface LlmAskPayload {
 
 export type LlmEvent =
   | { requestId: string; kind: 'delta'; text: string }
-  | { requestId: string; kind: 'done'; text: string; sources?: RagSourceRef[] }
+  | { requestId: string; kind: 'done'; text: string; metrics?: import('./answerProfile').AnswerMetrics; sources?: RagSourceRef[] }
   | { requestId: string; kind: 'error'; message: string };
 
 // ---------- System tray (main -> renderer) ----------
@@ -562,8 +576,9 @@ export const IPC = {
   sessionsLoad: 'sessions:load',
   /** send: (SessionsFile) — persist sessions (debounced by renderer) */
   sessionsSave: 'sessions:save',
-  /** invoke: () => string|null — full-screen capture, drag a region (stealth overlay), returns cropped dataURL */
+  /** invoke: (RegionOptions) => cropped dataURL or null */
   regionPick: 'region:pick',
+  regionStep: 'region:step',
   /** invoke (overlay→main): () => string|null — the captured full-screen image to draw */
   regionImage: 'region:image',
   /** send (overlay→main): (rect) — chosen region */
@@ -574,6 +589,7 @@ export const IPC = {
   stealthSet: 'stealth:set',
   /** send: hide window */
   winHide: 'win:hide',
+  winMoveBy: 'win:move-by',
   /** send: quit app (clean) */
   appQuit: 'app:quit',
   /** main -> renderer: request auto start capture (dev/E2E) */
@@ -582,6 +598,7 @@ export const IPC = {
   shotHotkey: 'shot:hotkey',
   /** renderer -> main: start a streaming answer (LlmAskPayload) */
   llmAsk: 'llm:ask',
+  prepareRag: 'llm:prepare-rag',
   /** renderer -> main: screenshot + vision question ({requestId, question}); answer streams on llmEvent */
   shotAsk: 'shot:ask',
   /** renderer -> main: cancel a running request (requestId) */

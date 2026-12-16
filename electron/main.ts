@@ -30,7 +30,9 @@ import {
 import { AsrHost } from './asrHost';
 import { RagHost } from './ragHost';
 import type { RagStatus } from '../shared/rag';
-import { retrieveForAnswer } from './ragAnswer';
+import { bailianOptions, isBailian, visionOptions } from '../shared/bailian';
+import { answerLength } from '../shared/interview';
+import { PreparedRetrieval, retrieveForAnswer } from './ragAnswer';
 import {
   LocalPythonProbe,
   buildDiagnosticsReport,
@@ -48,7 +50,7 @@ import { isRendererCommand, type TrayCommand, type TrayMenuState } from '../shar
 import { KnowledgeStore } from './knowledge';
 import { SessionStore } from './sessions';
 import { DOC_EXTENSIONS, extractDocText } from './docparse';
-import { chatOnce, chatStream, type ChatResult } from './llm/adapter';
+import { chatOnce, chatStream } from './llm/adapter';
 import { visionChat } from './llm/vision';
 import {
   buildAnswerMessages,
@@ -73,6 +75,8 @@ import {
   type SettingsPatch,
 } from '../shared/protocol';
 import { mainStrings } from './uiStrings';
+import { RegionPicker } from './regionPicker';
+import { fitPosition } from './regionGeometry';
 
 const MODEL_ID = 'onnx-community/whisper-large-v3-turbo-ONNX';
 
@@ -85,20 +89,22 @@ const RELEASES_URL = 'https://github.com/JWM0203/MeetingCopilot/releases/latest'
  * content-protected window never renders black locally) and lets the user drag
  * a rectangle. Uses window.mc from the shared preload. */
 const regionOverlayHtml = (tip: string) => `<!doctype html><html><head><meta charset="utf-8"><style>
-html,body{margin:0;height:100%;overflow:hidden;cursor:crosshair;user-select:none}
-#img{position:fixed;inset:0;width:100vw;height:100vh;object-fit:fill}
+html,body{margin:0;height:100%;overflow:hidden;cursor:default;user-select:none}
+body{visibility:${process.platform === 'win32' ? 'hidden' : 'visible'}}
+#img{position:fixed;inset:0;width:100vw;height:100vh;object-fit:fill;pointer-events:none;-webkit-user-drag:none}
 #dim{position:fixed;inset:0;background:rgba(0,0,0,0.35)}
 #sel{position:fixed;display:none;border:2px solid #2a6df4;box-shadow:0 0 0 9999px rgba(0,0,0,0.35)}
 #tip{position:fixed;top:14px;left:50%;transform:translateX(-50%);color:#fff;background:rgba(0,0,0,0.65);padding:6px 14px;border-radius:8px;font:13px 'Microsoft YaHei',sans-serif;z-index:9}
 </style></head><body>
-<img id="img"/><div id="dim"></div><div id="sel"></div>
+<img id="img" draggable="false"/><div id="dim"></div><div id="sel"></div>
 <div id="tip">${tip}</div>
 <script>
-(async()=>{try{const u=await window.mc.regionImage();if(u){document.getElementById('img').src=u;}}catch(e){}})();
+window.regionReady=(async()=>{try{const u=await window.mc.regionImage();if(!u)return false;const img=document.getElementById('img');img.src=u;await img.decode();return true;}catch{return false;}})();
 let sx,sy,drag=false;const sel=document.getElementById('sel'),dim=document.getElementById('dim');
 function rect(e){return{x:Math.min(sx,e.clientX),y:Math.min(sy,e.clientY),width:Math.abs(e.clientX-sx),height:Math.abs(e.clientY-sy)};}
 function upd(e){const r=rect(e);sel.style.left=r.x+'px';sel.style.top=r.y+'px';sel.style.width=r.width+'px';sel.style.height=r.height+'px';}
-addEventListener('mousedown',e=>{drag=true;sx=e.clientX;sy=e.clientY;dim.style.display='none';sel.style.display='block';upd(e);});
+addEventListener('mousedown',e=>{if(e.button!==0)return;e.preventDefault();drag=true;sx=e.clientX;sy=e.clientY;dim.style.display='none';sel.style.display='block';upd(e);});
+addEventListener('contextmenu',e=>{e.preventDefault();window.mc.regionCancel();});
 addEventListener('mousemove',e=>{if(drag)upd(e);});
 addEventListener('mouseup',e=>{if(!drag)return;drag=false;const r=rect(e);if(r.width>4&&r.height>4)window.mc.regionRect(r);else window.mc.regionCancel();});
 addEventListener('keydown',e=>{if(e.key==='Escape')window.mc.regionCancel();});
@@ -148,6 +154,7 @@ function bootstrap(): void {
     pub.knowledge = { chars: knowledge.chars };
     // Settings are not runtime proof: expose the existing main window's actual state.
     pub.contentProtection = readContentProtection(win, protectionStatus);
+    pub.shotHotkeyAvailable = picker.hotkeyAvailable;
     return pub;
   }
 
@@ -162,6 +169,7 @@ function bootstrap(): void {
   let ragActiveRoot: string | undefined;
   let ragLifecycle: Promise<unknown> = Promise.resolve();
   let ragStopping: Promise<void> = Promise.resolve();
+  const prepared = new PreparedRetrieval(id => rag.cancel(id));
   const llmControllers = new Map<string, AbortController>();
 
   // One queue owns startup, settings changes, manual scans and rebuilds. Failed
@@ -184,6 +192,7 @@ function bootstrap(): void {
   }
 
   function invalidateRag(): void {
+    prepared.clear();
     ragEpoch += 1;
     ragActiveEpoch = -1;
     ragActiveRoot = undefined;
@@ -313,21 +322,66 @@ function bootstrap(): void {
   //   re-run wizard closed -> main window keeps running; window-all-closed does
   //         not fire because the overlay is still open (possibly hidden).
 
+  // Keep the protected HWND mapped during a shortcut toggle. Some desktop
+  // capturers composite it as a black rectangle after a native hide/show.
+  let parkedBounds: Electron.Rectangle | null = null;
+  const protectedWindows = () => process.platform === 'win32' && protectionStatus.requested;
+  const picker = new RegionPicker(() => win, protectedWindows, () => regionOverlayHtml(T().regionTip));
+
+  function parkOutsideDisplays(): void {
+    if (!win || !parkedBounds) return;
+    const displays = screen.getAllDisplays();
+    if (!displays.length) { win.hide(); return; }
+    const right = Math.max(...displays.map(({ bounds }) => bounds.x + bounds.width));
+    win.setPosition(right + 128, screen.getPrimaryDisplay().bounds.y);
+    const placed = win.getBounds();
+    const overlaps = displays.some(({ bounds: b }) =>
+      placed.x < b.x + b.width && placed.x + placed.width > b.x &&
+      placed.y < b.y + b.height && placed.y + placed.height > b.y);
+    if (overlaps) win.hide(); // Window manager constrained placement.
+  }
+
+  function hideWindow(): void {
+    picker.cancel();
+    if (!win || parkedBounds || !win.isVisible()) return;
+    if (process.platform !== 'win32' || !protectionStatus.requested) {
+      win.hide();
+      return;
+    }
+    parkedBounds = win.getBounds();
+    if (win.isFocused()) win.blur();
+    try {
+      parkOutsideDisplays();
+    } catch {
+      win.hide();
+    }
+    refreshTray();
+    noticeWindowHidden();
+  }
+
   function showWindow(): void {
     if (!win) return;
     if (win.isMinimized()) win.restore();
+    if (parkedBounds) {
+      const original = parkedBounds;
+      const area = screen.getAllDisplays().length ? screen.getDisplayMatching(original).workArea : original;
+      win.setBounds({ ...original, ...fitPosition(original, area) });
+      parkedBounds = null;
+      if (!win.isVisible()) win.showInactive();
+      refreshTray();
+      return;
+    }
     win.show();
     win.focus();
   }
 
   function toggleWindow(): void {
-    if (!win) return;
-    if (win.isVisible()) win.hide();
-    else showWindow();
+    if (parkedBounds || !win?.isVisible() || win.isMinimized()) showWindow();
+    else hideWindow();
   }
 
   function trayState(): TrayMenuState {
-    return { windowVisible: !!win?.isVisible(), capturing };
+    return { windowVisible: !!win?.isVisible() && !parkedBounds && !win.isMinimized(), capturing };
   }
 
   /** rebuild the tray menu — call after anything the menu shows has changed */
@@ -412,6 +466,8 @@ function bootstrap(): void {
   }
 
   function registerHotkeys(): void {
+    picker.cancel();
+    picker.hotkeyAvailable = false;
     globalShortcut.unregisterAll();
     const toggle = settings.data.ui.hotkeyToggle;
     const shot = settings.data.ui.hotkeyShot;
@@ -421,7 +477,8 @@ function bootstrap(): void {
         if (!ok) console.warn(`[main] hotkey ${toggle} registration failed (in use?)`);
       }
       if (shot) {
-        const ok = globalShortcut.register(shot, () => win?.webContents.send(IPC.shotHotkey));
+        const ok = globalShortcut.register(shot, () => picker.hotkey());
+        picker.hotkeyAvailable = ok;
         if (!ok) console.warn(`[main] shot hotkey ${shot} registration failed (in use?)`);
       }
     } catch (e) {
@@ -431,6 +488,9 @@ function bootstrap(): void {
 
   function createWindow(): void {
     win = new BrowserWindow({
+      // A hidden HWND can report false until its first show. Map the blank
+      // transparent surface before applying protection and loading any content.
+      show: true,
       width: 940,
       height: 560,
       minWidth: 640,
@@ -451,6 +511,10 @@ function bootstrap(): void {
     });
     win.setAlwaysOnTop(true, 'screen-saver');
     protectionStatus = applyContentProtection(win, settings.data.ui.stealth, () => { /* keep next-launch preference independent of actual startup state */ });
+    // Never enter the OS move loop for protected Windows titlebar drags.
+    // The renderer sends one displacement on pointer release instead.
+    if (protectedWindows()) win.on('will-move', event => event.preventDefault());
+    win.webContents.on('render-process-gone', () => picker.cancel());
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('will-navigate', (e) => e.preventDefault());
 
@@ -547,7 +611,20 @@ function bootstrap(): void {
       noticeWindowHidden();
     });
 
+    screen.on('display-added', parkOutsideDisplays);
+    screen.on('display-metrics-changed', parkOutsideDisplays);
+    const cancelPick = () => picker.cancel();
+    screen.on('display-added', cancelPick);
+    screen.on('display-removed', cancelPick);
+    screen.on('display-metrics-changed', cancelPick);
     win.on('closed', () => {
+      picker.cancel();
+      screen.removeListener('display-added', cancelPick);
+      screen.removeListener('display-removed', cancelPick);
+      screen.removeListener('display-metrics-changed', cancelPick);
+      screen.removeListener('display-added', parkOutsideDisplays);
+      screen.removeListener('display-metrics-changed', parkOutsideDisplays);
+      parkedBounds = null;
       win = null;
     });
 
@@ -714,7 +791,7 @@ function bootstrap(): void {
 
     async function doPrewarm(prefix: string, reason: string): Promise<void> {
       const apiKey = settings.getLlmApiKey();
-      if (!apiKey || settings.data.llm.answerWithVision) return; // vision path ≠ DeepSeek
+      if (!apiKey || isBailian(settings.data.llm.baseUrl)) return; // avoid extra paid probes on Bailian
       lastPrefix = prefix;
       lastPrefixActivity = Date.now();
       try {
@@ -1017,95 +1094,34 @@ function bootstrap(): void {
     ipcMain.handle(IPC.sessionsLoad, () => sessionStore.load());
     ipcMain.on(IPC.sessionsSave, (_e, data) => sessionStore.save(data));
 
-    // ---- region screenshot: capture full screen, let the user drag a region
-    // on a STEALTH overlay that shows the capture as its (opaque) background —
-    // avoids the transparent-window black-screen bug and is excluded from
-    // recording via content protection. Returns the cropped image dataURL. ----
-    let regionResolve: ((r: { x: number; y: number; width: number; height: number } | null) => void) | null = null;
-    let pendingRegionImage: string | null = null;
-    let regionWin: BrowserWindow | null = null;
-
-    ipcMain.handle(IPC.regionImage, () => pendingRegionImage);
-    ipcMain.on(IPC.regionRect, (_e, r) => {
-      const f = regionResolve;
-      regionResolve = null;
-      regionWin?.close();
-      f?.(r);
-    });
-    ipcMain.on(IPC.regionCancel, () => {
-      const f = regionResolve;
-      regionResolve = null;
-      regionWin?.close();
-      f?.(null);
-    });
-
-    ipcMain.handle(IPC.regionPick, async () => {
-      const disp = screen.getPrimaryDisplay();
-      const sf = disp.scaleFactor;
-      const w = Math.round(disp.size.width * sf);
-      const h = Math.round(disp.size.height * sf);
-      const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: w, height: h } });
-      const src = sources.find((s) => s.display_id === String(disp.id)) ?? sources[0];
-      if (!src) return null;
-      const full = src.thumbnail;
-      pendingRegionImage = full.toDataURL();
-
-      const rect = await new Promise<{ x: number; y: number; width: number; height: number } | null>((resolve) => {
-        regionResolve = resolve;
-        const b = disp.bounds;
-        const ov = new BrowserWindow({
-          x: b.x,
-          y: b.y,
-          width: b.width,
-          height: b.height,
-          frame: false,
-          alwaysOnTop: true,
-          skipTaskbar: true,
-          hasShadow: false,
-          resizable: false,
-          movable: false,
-          fullscreenable: false,
-          enableLargerThanScreen: true,
-          webPreferences: { preload: join(__dirname, '../preload/index.js'), contextIsolation: true },
-        });
-        regionWin = ov;
-        ov.setContentProtection(true); // selection overlay invisible to recording
-        ov.setAlwaysOnTop(true, 'screen-saver');
-        ov.on('closed', () => {
-          if (regionResolve) {
-            const f = regionResolve;
-            regionResolve = null;
-            f(null);
-          }
-          regionWin = null;
-        });
-        void ov.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(regionOverlayHtml(T().regionTip)));
-      });
-
-      const img = pendingRegionImage;
-      pendingRegionImage = null;
-      if (!rect || rect.width < 4 || rect.height < 4 || !img) return null;
-      try {
-        const cropped = full.crop({
-          x: Math.round(rect.x * sf),
-          y: Math.round(rect.y * sf),
-          width: Math.round(rect.width * sf),
-          height: Math.round(rect.height * sf),
-        });
-        return cropped.toDataURL();
-      } catch (e) {
-        console.error('[region] crop failed:', (e as Error).message);
-        return null;
-      }
+    ipcMain.on(IPC.winMoveBy, (event, dx: number, dy: number) => {
+      if (!win || win.isDestroyed() || event.sender !== win.webContents || !protectedWindows() ||
+          parkedBounds || !win.isVisible() || win.isMinimized() || !win.isContentProtected()) return;
+      if (!Number.isSafeInteger(dx) || !Number.isSafeInteger(dy) || Math.abs(dx) + Math.abs(dy) < 3) return;
+      const bounds = win.getBounds();
+      const target = { ...bounds, x: bounds.x + dx, y: bounds.y + dy };
+      const area = screen.getDisplayMatching(target).workArea;
+      const { x, y } = fitPosition(target, area);
+      win.setPosition(x, y, false);
     });
     ipcMain.handle(IPC.stealthSet, (event, on: boolean) => {
       if (!win || win.isDestroyed() || win.webContents !== event.sender) throw new Error('Main window unavailable');
       return saveProtectionPreference(on, next => settings.applyPatch({ ui: { stealth: next } }), publicSettings);
     });
-    ipcMain.on(IPC.winHide, () => win?.hide());
+    ipcMain.on(IPC.winHide, hideWindow);
     ipcMain.on(IPC.appQuit, () => app.quit());
 
     // ---- LLM (R4): streaming answers; key stays in the main process ----
+    const ragKey = (p: Pick<LlmAskPayload, 'question' | 'ragScope'>) =>
+      JSON.stringify([ragEpoch, p.question, p.ragScope]);
+    ipcMain.on(IPC.prepareRag, (event, p: Pick<LlmAskPayload, 'requestId' | 'question' | 'ragScope' | 'recentTranscript'>) => {
+      if (event.sender !== win?.webContents || !p.requestId?.startsWith('prep-') ||
+          !p.question || !p.ragScope?.enabled || !settings.data.rag.enabled || ragActiveEpoch !== ragEpoch) return;
+      prepared.start(p.requestId, ragKey(p), () => retrieveForAnswer({
+        host: rag, requestId: p.requestId, enabled: true, scope: p.ragScope,
+        mode: 'continuous', question: p.question!, recentTranscript: p.recentTranscript,
+      }));
+    });
     ipcMain.on(IPC.llmAsk, (_e, payload: LlmAskPayload) => {
       let ac: AbortController | undefined;
       const sendEv = (ev: LlmEvent) => {
@@ -1114,6 +1130,7 @@ function bootstrap(): void {
       llmControllers.get(payload.requestId)?.abort();
       rag.cancel(payload.requestId);
       const apiKey = settings.getLlmApiKey();
+      const started = performance.now();
       if (!apiKey) {
         sendEv({ requestId: payload.requestId, kind: 'error', message: T().noApiKey });
         return;
@@ -1123,7 +1140,9 @@ function bootstrap(): void {
       llmControllers.set(payload.requestId, controller);
       void (async () => {
         const isTranslate = payload.mode === 'translate';
-        const retrieval = await retrieveForAnswer({
+        const warm = payload.mode === 'continuous' && settings.data.rag.enabled && ragActiveEpoch === ragEpoch
+          ? prepared.take(payload.preparedId, ragKey(payload)) : undefined;
+        const retrieval = await (warm ?? retrieveForAnswer({
           host: rag,
           requestId: payload.requestId,
           enabled: settings.data.rag.enabled && ragActiveEpoch === ragEpoch,
@@ -1131,7 +1150,7 @@ function bootstrap(): void {
           mode: payload.mode,
           question: payload.mode === 'free' ? payload.freeQuestion ?? '' : payload.question ?? '',
           recentTranscript: payload.recentTranscript,
-        });
+        }));
         if (controller.signal.aborted) return;
 
         // session dual-slot material first; the global default KB only fills in
@@ -1143,6 +1162,8 @@ function bootstrap(): void {
           freeQuestion: payload.freeQuestion,
           recentTranscript: payload.recentTranscript,
           answerLang: payload.answerLang ?? settings.data.llm.answerLang,
+          answerLength: payload.answerLength,
+          profile: payload.profile,
           history: payload.history,
           resume: isTranslate ? undefined : payload.resume,
           jd: isTranslate ? undefined : payload.jd,
@@ -1151,48 +1172,34 @@ function bootstrap(): void {
           retrievedContext: retrieval.context,
         });
 
-        // "answer with multimodal": route through the vision provider (proxy-aware,
-        // non-streaming). Otherwise stream from the text LLM (direct, fastest).
-        const useVision =
-          settings.data.llm.answerWithVision &&
-          payload.mode !== 'translate' &&
-          !!settings.data.vision.baseUrl &&
-          !!settings.data.vision.model &&
-          !!settings.getVisionApiKey();
-
-        // a real answer request refreshes the provider-side prefix cache itself
-        if (!isTranslate && !useVision && payload.mode !== 'free') {
+        // Text requests always stream. Only shotAsk can reach the vision transport.
+        const { baseUrl, model } = settings.data.llm;
+        if (!isTranslate && payload.mode !== 'free') {
           lastPrefix = stablePrefixFor(payload.resume || payload.background, payload.jd);
           lastPrefixActivity = Date.now();
         }
-
-        const result = useVision
-          ? await visionChat(
-              {
-                baseUrl: settings.data.vision.baseUrl!,
-                model: settings.data.vision.model!,
-                apiKey: settings.getVisionApiKey()!,
-                proxyUrl: settings.data.vision.proxyUrl,
-              },
-              messages,
-              controller.signal,
-            ).then((text) => {
-              sendEv({ requestId: payload.requestId, kind: 'delta', text });
-              return { text };
-            })
-          : await chatStream(
-              { baseUrl: settings.data.llm.baseUrl, model: settings.data.llm.model, apiKey },
-              messages,
-              { onDelta: (text) => sendEv({ requestId: payload.requestId, kind: 'delta', text }) },
-              controller.signal,
-            );
-
-        return { result, sources: retrieval.sources };
+        const length = answerLength(payload.answerLength, payload.question ?? '');
+        const options = bailianOptions(baseUrl, model, length, payload.profile?.thinking);
+        if (payload.mode === 'free' || isTranslate) delete options.max_tokens;
+        const modelStart = performance.now();
+        let firstMs: number | undefined;
+        const result = await chatStream({ baseUrl, model, apiKey, bailian: options }, messages, {
+          onDelta(text) {
+            if (text.trim()) firstMs ??= Math.round(performance.now() - modelStart);
+            sendEv({ requestId: payload.requestId, kind: 'delta', text });
+          },
+        }, controller.signal);
+        const metrics = {
+          model, thinking: options.enable_thinking, asrMs: payload.asrMs, mergeMs: payload.mergeMs,
+          retrievalMs: Math.round(retrieval.durationMs), prepared: !!warm, firstMs: firstMs ?? 0,
+          totalMs: Math.round(performance.now() - started) + (payload.mergeMs ?? 0) + (payload.asrMs ?? 0),
+        };
+        return { result, metrics, sources: retrieval.sources };
       })()
         .then((completed) => {
           if (!completed || controller.signal.aborted) return;
           const { result: r, sources } = completed;
-          const u = (r as ChatResult).usage;
+          const u = r.usage;
           if (u) {
             // prewarm acceptance signal: after a warm, hit ≈ prefix length
             console.log(
@@ -1203,6 +1210,7 @@ function bootstrap(): void {
             requestId: payload.requestId,
             kind: 'done',
             text: r.text,
+            metrics: completed.metrics,
             ...(sources.length ? { sources } : {}),
           });
         })
@@ -1216,6 +1224,7 @@ function bootstrap(): void {
         });
     });
     ipcMain.on(IPC.llmCancel, (_e, requestId: string) => {
+      if (requestId.startsWith('prep-')) { prepared.clear(requestId); return; }
       llmControllers.get(requestId)?.abort();
       llmControllers.delete(requestId);
       rag.cancel(requestId);
@@ -1248,7 +1257,8 @@ function bootstrap(): void {
       const apiKey = settings.getLlmApiKey();
       if (!apiKey) throw new Error(T().noApiKeyShort);
       const r = await chatStream(
-        { baseUrl: settings.data.llm.baseUrl, model: settings.data.llm.model, apiKey },
+        { baseUrl: settings.data.llm.baseUrl, model: settings.data.llm.model, apiKey,
+          bailian: { enable_thinking: bailianOptions(settings.data.llm.baseUrl, settings.data.llm.model, 'quick').enable_thinking } },
         buildTranslateMessages(text),
         { onDelta: () => {} },
       );
@@ -1264,6 +1274,7 @@ function bootstrap(): void {
         question: string;
         background?: string;
         imageDataUrl?: string;
+        thinking?: import('../shared/answerProfile').Thinking;
         ragScope?: RagScope;
       }) => {
       let ac: AbortController | undefined;
@@ -1285,6 +1296,7 @@ function bootstrap(): void {
       ac = new AbortController();
       const controller = ac;
       llmControllers.set(payload.requestId, controller);
+      const started = performance.now();
       // region mode provides a pre-cropped image; else capture the full screen
       const imgP = payload.imageDataUrl
         ? Promise.resolve(payload.imageDataUrl)
@@ -1303,8 +1315,9 @@ function bootstrap(): void {
       Promise.all([imgP, retrievalP])
         .then(([dataUrl, retrieval]) => {
           if (controller.signal.aborted) return undefined;
+          const modelStart = performance.now();
           return visionChat(
-            { baseUrl: vision.baseUrl!, model: vision.model!, apiKey, proxyUrl: vision.proxyUrl },
+            { baseUrl: vision.baseUrl!, model: vision.model!, apiKey, proxyUrl: vision.proxyUrl, thinking: payload.thinking },
             buildVisionMessages(
               payload.question,
               dataUrl,
@@ -1312,7 +1325,11 @@ function bootstrap(): void {
               retrieval.context,
             ),
             controller.signal,
-          ).then((text) => ({ text, sources: retrieval.sources }));
+          ).then((text) => ({ text, sources: retrieval.sources, metrics: {
+            model: vision.model!, thinking: visionOptions(vision.baseUrl!, vision.model!, payload.thinking).enable_thinking,
+            retrievalMs: Math.round(retrieval.durationMs), prepared: false,
+            firstMs: Math.round(performance.now() - modelStart), totalMs: Math.round(performance.now() - started),
+          } }));
         })
         .then((result) => {
           if (!result || controller.signal.aborted) return;
@@ -1322,6 +1339,7 @@ function bootstrap(): void {
             requestId: payload.requestId,
             kind: 'done',
             text,
+            metrics: result.metrics,
             ...(sources.length ? { sources } : {}),
           });
         })
@@ -1373,7 +1391,8 @@ function bootstrap(): void {
   });
 
   app.on('second-instance', () => {
-    const target = setupWin ?? win;
+    if (!setupWin) { showWindow(); return; }
+    const target = setupWin;
     if (target?.isMinimized()) target.restore();
     target?.show();
     target?.focus();
@@ -1381,6 +1400,7 @@ function bootstrap(): void {
 
   app.on('before-quit', () => {
     quitting = true;
+    picker.cancel();
     globalShortcut.unregisterAll();
     tray.destroy();
     void asr.stop();

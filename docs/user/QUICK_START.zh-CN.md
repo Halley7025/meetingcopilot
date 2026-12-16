@@ -21,7 +21,7 @@ MeetingCopilot 采用 **BYOK（自带 Key）**：没有账号系统、没有服�
 
 ## 第一步：下载并安装
 
-1. 打开 [Releases 页面](https://github.com/JWM0203/MeetingCopilot/releases/latest)。
+1. 打开 [0.2.0-beta.2 预发布页面](https://github.com/JWM0203/MeetingCopilot/releases/tag/v0.2.0-beta.2)。
 2. 下载 `MeetingCopilot-<版本>-win-x64.exe`（安装版）或 `...-win-x64-portable.exe`（免安装版）。两者的区别与安装位置见 [INSTALL_WINDOWS.zh-CN.md](INSTALL_WINDOWS.zh-CN.md)。
 3. 当前为未签名的 Beta 版本，Windows SmartScreen 会提示「已保护你的电脑」。确认文件来自上面的官方发布页后，点「更多信息」→「仍要运行」。
 4. 建议先核对下载文件的 SHA256：每个 `.exe` 旁边都有同名的 `.exe.sha256` 文件，里面是 CI 构建时算出的哈希值。
@@ -93,7 +93,7 @@ MeetingCopilot 采用 **BYOK（自带 Key）**：没有账号系统、没有服�
 | 按钮 | 作用 |
 |---|---|
 | `答:中` / `答:EN` | AI 回答用中文还是英文 |
-| `纯文本` / `多模态` | 回答用文本大模型，还是用视觉模型（可截图提问） |
+| `面试设置` | 按会话选择岗位、思考模式和项目事实。普通问题流式回答，截图单独使用视觉模型。 |
 | `🎤麦克风` | 单独转写你自己的声音 |
 | `隐身开/关` | 窗口对录屏 / 共享 / 截图不可见（Windows 有效，macOS 尽力而为） |
 | `—` | 隐藏窗口；用快捷键或系统托盘图标再呼出 |

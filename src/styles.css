@@ -184,6 +184,12 @@ body {
   flex-shrink: 0;
 }
 
+.titlebar.move-on-release {
+  -webkit-app-region: no-drag;
+  touch-action: none;
+  cursor: default;
+}
+
 .brand {
   font-weight: 600;
   font-size: 12px;
@@ -277,6 +283,66 @@ body {
 .pane-transcript {
   border-right: 1px solid var(--border-1);
 }
+.pane-transcript > .pane-head { flex-wrap: wrap; row-gap: 4px; }
+.live-strip, .live-level, .interview-actions, .answer-points {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.live-strip { padding: 5px 10px; justify-content: space-between; background: var(--surface-soft); }
+.live-level { font-size: 11px; color: var(--text-muted); }
+.live-level meter { width: 50px; height: 9px; }
+.level-warn { color: var(--tag-wait-text); }
+.interview-dialog {
+  margin: auto;
+  width: min(410px, 90vw);
+  max-height: 88vh;
+  padding: 18px;
+  border-radius: 12px;
+  background: var(--popup-bg);
+  color: var(--text);
+  border: 1px solid var(--btn-border);
+  box-shadow: 0 8px 32px var(--popup-shadow);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.profile-dialog { width: min(550px, 92vw); overflow-y: auto; font-size: 13px; }
+.profile-dialog .terms-preset { margin: 0; max-width: 100%; width: 100%; display: block; height: 30px; }
+.profile-row { display: grid; grid-template-columns: 1fr 1.25fr; gap: 12px; }
+.profile-head { display: flex; justify-content: space-between; align-items: center; margin: 16px 0 4px; }
+.profile-dialog .interview-actions { position: sticky; bottom: -18px; padding: 12px 0; background: var(--popup-bg); }
+.profile-dialog details { padding: 8px 0; border-top: 1px solid var(--btn-border); }
+.profile-dialog summary, .answer-timing summary { cursor: pointer; }
+.profile-resume { max-height: 145px; overflow: auto; white-space: pre-wrap; user-select: text; }
+.profile-field { display: grid; grid-template-columns: 25% 1fr; align-items: center; gap: 6px; margin: 6px 0; }
+.profile-dialog .profile-field textarea { height: auto; margin: 0; padding: 5px; }
+.answer-timing { font-size: 11px; color: var(--text-muted); margin: 3px 0; }
+.interview-dialog::backdrop { background: rgba(10, 15, 22, .5); }
+.interview-dialog select { margin-left: 12px; }
+.interview-dialog p { font-size: 12px; color: var(--text-muted); margin: 9px 0; }
+.interview-dialog textarea {
+  display: block;
+  width: 100%;
+  height: 96px;
+  margin: 10px 0;
+  padding: 8px;
+  font: inherit;
+  resize: vertical;
+  background: var(--input-bg);
+  color: var(--text);
+  border-radius: 7px;
+  border: 1px solid var(--btn-border);
+}
+.interview-actions { justify-content: flex-end; }
+.interview-actions [aria-pressed=true], .answer-points span {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.check-results { min-height: 54px; padding: 10px 0; font-size: 12px; }
+.answer-points { margin: 5px 0; }
+.answer-points span { padding: 2px 7px; border-radius: 5px; font-size: .82em; }
+.answer-detail summary { cursor: pointer; font-size: .82em; color: var(--text-muted); }
 
 .pane-head {
   display: flex;
@@ -300,7 +366,7 @@ body {
   gap: 5px;
 }
 
-.session-select {
+.session-select, .terms-preset, .answer-length {
   background: var(--select-bg);
   border: 1px solid var(--btn-border);
   border-radius: 6px;
@@ -310,6 +376,7 @@ body {
   max-width: 150px;
   outline: none;
 }
+.answer-length { max-width: 85px; flex-shrink: 0; }
 
 .session-spacer {
   flex: 1;
@@ -1119,12 +1186,14 @@ textarea:focus-visible, summary:focus-visible {
 @media (max-width: 760px) {
   .titlebar { gap: 8px; padding: 6px 8px; align-items: flex-start; }
   .brand { font-size: 11px; padding-top: 5px; }
-  .titlebar-actions { gap: 4px; }
-  .titlebar-actions .btn { font-size: 11px; padding: 3px 7px; }
+  .titlebar-actions { gap: 3px; }
+  .titlebar-actions .btn { font-size: 11px; padding: 3px 5px; }
   .titlebar-actions .mic-select { max-width: 85px; }
   .pane-head { padding: 5px 8px; gap: 4px; }
   .pane-hint { font-size: 9px; min-width: 0; }
   .session-select { max-width: 125px; }
+  .answer-input { gap: 4px; padding: 6px; }
+  .answer-length { max-width: 82px; }
   .transcript, .session { padding: 8px; }
   .bubble { max-width: 94%; padding: 7px 9px; }
   .turn { padding: 8px 9px; }
