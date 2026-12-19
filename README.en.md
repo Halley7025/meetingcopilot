@@ -1,6 +1,6 @@
 # MeetingCopilot
 
-[简体中文](README.zh-CN.md)
+[简体中文](README.md)
 
 ## New features
 
