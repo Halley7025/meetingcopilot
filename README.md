@@ -1,6 +1,6 @@
 # MeetingCopilot
 
-[English](README.md)
+[English](README.en.md)
 
 ## 新增功能
 
