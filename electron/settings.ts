@@ -9,6 +9,7 @@
  */
 import { readFileSync, writeFileSync, renameSync, mkdirSync, existsSync } from 'fs';
 import { dirname } from 'path';
+import { activeLink, changedHost, endpoint, isBeijingPair, type LinkSource } from '../shared/bailianPreset';
 import type {
   OnboardingCompletePayload,
   OnboardingProgressPatch,
@@ -126,6 +127,7 @@ function validateRagPatch(raw: unknown): void {
  */
 function mergeWithDefaults(raw: Partial<SettingsFile>, defaults: SettingsFile): SettingsFile {
   return {
+    ...(raw.bailianKeySource ? {bailianKeySource:activeLink(raw.bailianKeySource,raw.llm?.baseUrl,raw.asr?.realtime?.baseUrl)} : {}),
     version: 2,
     onboarding: { ...defaults.onboarding, ...raw.onboarding, schemaVersion: 1 },
     llm: { ...defaults.llm, ...raw.llm, model: migrateDeepSeekModel(
@@ -330,8 +332,39 @@ export class SettingsStore {
     return this.getOnboarding();
   }
 
+  private link():LinkSource {
+    return activeLink(this.data.bailianKeySource,this.data.llm.baseUrl,this.data.asr.realtime?.baseUrl);
+  }
+
   applyPatch(patch: SettingsPatch): void {
-    const previousProtectionPreference = this.data.ui.stealth;
+    const previous=this.data;
+    const text=patch.llm?.baseUrl??previous.llm.baseUrl;
+    const rt=patch.asr?.realtime?.baseUrl??previous.asr.realtime?.baseUrl;
+    const oldLink=this.link();
+    const link=activeLink(patch.bailianKeySource??oldLink,text,rt);
+    if(patch.bailianKeySource!==undefined && patch.bailianKeySource!==link)
+      throw new TypeError('Key sharing requires matching official Beijing endpoints');
+    const changedText=changedHost(previous.llm.baseUrl,text);
+    const changedRt=changedHost(previous.asr.realtime?.baseUrl,rt);
+    const textUpdated=changedText||patch.llm?.apiKey!==undefined;
+    const rtUpdated=changedRt||patch.asr?.realtime?.apiKey!==undefined;
+    // Switching services must not silently carry a stored secret to a new host.
+    this.data=structuredClone(previous);
+    try {
+      if(changedText)this.writeKey(this.data.llm,'',false);
+      if(changedRt&&this.data.asr.realtime)this.writeKey(this.data.asr.realtime,'',false);
+      if(link!=='separate')this.data.bailianKeySource=link;
+      else delete this.data.bailianKeySource;
+      if(link!==oldLink || (link==='asr-realtime'&&rtUpdated) ||
+        (patch.llm?.model!==undefined&&previous.llm.model!==patch.llm.model))delete this.data.llm.verification;
+      if(this.data.asr.realtime && (link!==oldLink || (link==='llm'&&textUpdated) ||
+        (patch.asr?.realtime?.model!==undefined&&previous.asr.realtime?.model!==patch.asr.realtime.model)))
+        delete this.data.asr.realtime.verification;
+      this.applySections(patch);
+    }catch(error){this.data=previous;throw error;}
+  }
+
+  private applySections(patch:SettingsPatch):void {
     // Validate before changing any section, so invalid IPC input cannot partially save.
     if (patch.rag !== undefined) validateRagPatch(patch.rag);
     if (patch.ui?.stealth !== undefined && typeof patch.ui.stealth !== 'boolean') throw new TypeError('Next-launch protection must be boolean');
@@ -380,12 +413,7 @@ export class SettingsStore {
       Object.assign(this.data.ui, ui);
     }
     if (patch.audio) Object.assign(this.data.audio, stripUndefined(patch.audio));
-    try { this.save(); } catch (error) {
-      // Both preference IPC routes share this boundary: failed saves must not
-      // leave an unacknowledged next-launch choice in memory for a later save.
-      this.data.ui.stealth = previousProtectionPreference;
-      throw error;
-    }
+    this.save();
   }
 
   /**
@@ -438,7 +466,11 @@ export class SettingsStore {
 
   getPublic(): PublicSettings {
     const d = this.data;
+    const link=this.link();
+    const textKey=link==='asr-realtime'?d.asr.realtime:d.llm;
+    const rtKey=link==='llm'?d.llm:d.asr.realtime;
     return {
+      ...(link!=='separate'?{bailianKeySource:link,independentKeys:{llm:!!d.llm.apiKeyEnc,realtime:!!d.asr.realtime?.apiKeyEnc}}:{}),
       version: 2,
       // the renderer must be able to warn before it hands over a plaintext key
       weakCrypto: !this.cipher.secure,
@@ -449,9 +481,9 @@ export class SettingsStore {
         model: d.llm.model,
         answerLang: d.llm.answerLang,
         answerWithVision: !!d.llm.answerWithVision,
-        apiKeySet: !!d.llm.apiKeyEnc,
+        apiKeySet: !!textKey?.apiKeyEnc,
         providerId: d.llm.providerId,
-        apiKeyHint: d.llm.apiKeyHint,
+        apiKeyHint: textKey?.apiKeyHint,
         verification: d.llm.verification,
       },
       vision: {
@@ -478,8 +510,8 @@ export class SettingsStore {
         realtime: {
           baseUrl: d.asr.realtime?.baseUrl,
           model: d.asr.realtime?.model,
-          apiKeySet: !!d.asr.realtime?.apiKeyEnc,
-          apiKeyHint: d.asr.realtime?.apiKeyHint,
+          apiKeySet: !!rtKey?.apiKeyEnc,
+          apiKeyHint: rtKey?.apiKeyHint,
           verification: d.asr.realtime?.verification,
         },
         localRealtime: { model: d.asr.localRealtime?.model },
@@ -503,12 +535,7 @@ export class SettingsStore {
   }
 
   getLlmApiKey(): string | undefined {
-    if (!this.data.llm.apiKeyEnc) return undefined;
-    try {
-      return this.cipher.decrypt(this.data.llm.apiKeyEnc);
-    } catch {
-      return undefined;
-    }
+    return this.independent(this.link()==='asr-realtime'?'asr-realtime':'llm');
   }
 
   getVisionApiKey(): string | undefined {
@@ -531,13 +558,35 @@ export class SettingsStore {
   }
 
   getRealtimeAsrApiKey(): string | undefined {
-    const enc = this.data.asr.realtime?.apiKeyEnc;
+    return this.independent(this.link()==='llm'?'llm':'asr-realtime');
+  }
+  private independent(slot:'llm'|'asr-realtime'):string|undefined {
+    const enc = slot==='llm'?this.data.llm.apiKeyEnc:this.data.asr.realtime?.apiKeyEnc;
     if (!enc) return undefined;
     try {
       return this.cipher.decrypt(enc);
     } catch {
       return undefined;
     }
+  }
+
+  // Draft settings may link or unlink before Save. Never use a stored key at a
+  // different endpoint, even if a request claims to be a matching preset.
+  testKey(slot:ProviderSlot, req:import('../shared/protocol').ProviderTestRequest):string|undefined {
+    if(slot!=='llm'&&slot!=='asr-realtime'){
+      if(req.capability!==(slot==='vision'?'vision':'asr-segment'))return;
+      const owner=slot==='vision'?this.data.vision:this.data.asr.cloud;
+      if(req.keyFrom||endpoint(owner?.baseUrl)!==endpoint(req.baseUrl))return;
+      return this.getApiKeyForSlot(slot);
+    }
+    if(req.capability!==(slot==='llm'?'text-llm':'asr-realtime'))return;
+    const source=req.keyFrom??(this.link()==='separate'?slot:this.link());
+    if(source!=='llm'&&source!=='asr-realtime')return;
+    const saved=source==='llm'?this.data.llm.baseUrl:this.data.asr.realtime?.baseUrl;
+    if(source===slot){
+      if(!saved||endpoint(saved)!==endpoint(req.baseUrl))return;
+    }else if(!isBeijingPair(slot==='llm'?req.baseUrl:saved,slot==='llm'?saved:req.baseUrl))return;
+    return this.independent(source);
   }
 
   /** the stored key behind one slot — used by 「用已保存的 Key 重新测试」 */

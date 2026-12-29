@@ -28,6 +28,7 @@ import {
   type EndpointTarget,
 } from '../../shared/providerTestRequests';
 import { sanitizeApiKeyInput } from '../../shared/keyInput';
+import { activeLink, BAILIAN_MODELS, BAILIAN_TEXT, BAILIAN_RT, endpoint, changedHost, isBeijingPair, type LinkSource } from '../../shared/bailianPreset';
 import { listMics } from '../audio/micCapture';
 import { useT } from '../i18n';
 import { ConnectionResult } from './providers/ConnectionResult';
@@ -186,8 +187,39 @@ export function SettingsPanel({
    * recorded — a test writes `verification` through a dedicated store write.
    */
   const [live, setLive] = useState<PublicSettings>(settings);
+  const [source,setSource]=useState<LinkSource>(settings.bailianKeySource??'separate');
+  const [saveError,setSaveError]=useState(false);
+  const zh=t.uiLang==='zh';
+  const beijing=endpoint(baseUrl)===BAILIAN_TEXT;
+  const paired=isBeijingPair(baseUrl,rtBaseUrl);
+  const link=activeLink(source,baseUrl,rtBaseUrl);
+  const from=(slot:ProviderSlot):ProviderSlot=>
+    (slot==='llm'||slot==='asr-realtime')&&link!=='separate'?link:slot;
+  const saved=(slot:ProviderSlot)=>{
+    if(slot==='llm')return endpoint(baseUrl)===endpoint(live.llm.baseUrl) &&
+      (live.independentKeys?.llm??live.llm.apiKeySet);
+    if(slot==='asr-realtime')return endpoint(rtBaseUrl)===endpoint(live.asr.realtime.baseUrl) &&
+      (live.independentKeys?.realtime??live.asr.realtime.apiKeySet);
+    return publicSlot(live,slot).apiKeySet;
+  };
+  const previousUrls=useRef({text:baseUrl,rt:rtBaseUrl});
+  const sourceSlot=link==='llm'?llmKey:rtKey;
+  const needsSharedKey=link!=='separate'&&!sourceSlot.pendingDelete&&
+    !sourceSlot.patchValue()&&!saved(link);
+  useEffect(()=>{
+    const old=previousUrls.current;
+    if(changedHost(old.text,baseUrl))llmKey.reset();
+    if(changedHost(old.rt,rtBaseUrl))rtKey.reset();
+    previousUrls.current={text:baseUrl,rt:rtBaseUrl};
+    if(!paired)setSource('separate');
+  },[baseUrl,rtBaseUrl,paired]);
   const [tests, setTests] = useState<Partial<Record<ProviderSlot, SlotTest>>>({});
   const anyTesting = Object.values(tests).some((s) => s?.testing);
+  const draftEpoch=useRef(0);
+  useEffect(()=>{
+    draftEpoch.current++;
+    setTests(s=>({...s,llm:undefined,'asr-realtime':undefined}));
+  },[baseUrl,model,rtBaseUrl,rtModel,link,llmKey.value,rtKey.value,llmKey.pendingDelete,rtKey.pendingDelete]);
   const resultCopy = connectionResultCopy(t);
 
   useEffect(() => {
@@ -202,16 +234,21 @@ export function SettingsPanel({
    * candidate is NOT saved by the test: 保存 still commits the form.
    */
   const runSlotTest = async (slot: ProviderSlot, target: EndpointTarget, candidate: string) => {
+    const epoch=draftEpoch.current;
+    const owner=from(slot);
+    const keyFrom=owner==='llm'||owner==='asr-realtime'?owner:undefined;
     setTests((s) => ({ ...s, [slot]: { testing: true, candidate: candidate !== '' } }));
     try {
       const result = await window.mc.providerTest(
-        candidate ? candidateKeyTest(target, candidate) : storedKeyTest(target),
+        candidate ? candidateKeyTest(target, candidate) : {...storedKeyTest(target),keyFrom},
       );
+      if(keyFrom && epoch!==draftEpoch.current)return;
       setTests((s) => ({
         ...s,
         [slot]: { testing: false, result, at: Date.now(), candidate: candidate !== '' },
       }));
     } catch (e) {
+      if(keyFrom && epoch!==draftEpoch.current)return;
       setTests((s) => ({
         ...s,
         [slot]: { testing: false, error: t.settings.testCrashed((e as Error).message) },
@@ -259,13 +296,15 @@ export function SettingsPanel({
 
   const save = async () => {
     setConfirmWeak(false);
+    setSaveError(false);
     setSaving(true);
     try {
-      const llmApiKey = llmKey.patchValue();
+      const llmApiKey = link==='asr-realtime'?undefined:llmKey.patchValue();
       const visionApiKey = visionKey.patchValue();
       const cloudApiKey = cloudKey.patchValue();
-      const rtApiKey = rtKey.patchValue();
+      const rtApiKey = link==='llm'?undefined:rtKey.patchValue();
       const next = await window.mc.setSettings({
+        bailianKeySource:link,
         llm: {
           baseUrl: baseUrl.trim(),
           model: model.trim(),
@@ -333,6 +372,8 @@ export function SettingsPanel({
       rtKey.reset();
       settingsRef.current = next; // so the unmount cleanup keeps the saved opacity
       onSaved(next);
+    } catch {
+      setSaveError(true);
     } finally {
       setSaving(false);
     }
@@ -346,17 +387,20 @@ export function SettingsPanel({
     currentModel: string,
     onPick: (p: ProviderPreset) => void,
   ) => {
-    const presets = presetsForCapability(capability).filter((p) => p.baseUrl && p.model);
+    const presets = presetsForCapability(capability).filter((p) => p.baseUrl && p.model &&
+      (capability!=='text-llm'||p.baseUrl!==BAILIAN_TEXT||p.model===BAILIAN_MODELS[0]));
     const current = findPresetByEndpoint(currentBaseUrl, currentModel, capability);
+    const value=capability==='text-llm'&&beijing?'aliyun.cn.text.'+BAILIAN_MODELS[0]:current?.id??'';
     return (
       <select
-        value={current?.id ?? ''}
+        data-capability={capability}
+        value={value}
         onChange={(e) => {
           const p = findPresetById(e.target.value);
           if (p) onPick(p);
         }}
       >
-        {!current && <option value="">{t.settings.providerCustom}</option>}
+        {!value && <option value="">{t.settings.providerCustom}</option>}
         {presets.map((p) => (
           <option key={p.id} value={p.id}>
             {presetName(p)}
@@ -368,17 +412,23 @@ export function SettingsPanel({
 
   const keyRow = (label: string, slot: KeySlot, slotId: ProviderSlot, target: EndpointTarget) => {
     const pub = publicSlot(live, slotId);
-    const apiKeySet = pub.apiKeySet;
-    const hint = pub.apiKeyHint;
+    const owner=from(slotId);
+    const shared=owner!==slotId;
+    const sourceSlot=owner==='llm'?llmKey:owner==='asr-realtime'?rtKey:slot;
+    const apiKeySet = saved(owner);
+    const hint = live.bailianKeySource && live.bailianKeySource!==slotId && (slotId==='llm'||slotId==='asr-realtime')?undefined:pub.apiKeyHint;
     const state = tests[slotId];
-    const candidate = sanitizeApiKeyInput(slot.value).value;
+    const candidate = sanitizeApiKeyInput(sourceSlot.value).value;
     const canTest =
-      isTestableTarget(target) && !slot.pendingDelete && (candidate !== '' || apiKeySet);
+      isTestableTarget(target) && !sourceSlot.pendingDelete && (candidate !== '' || apiKeySet);
     const keyUrl = keyPageFor(target);
     return (
-      <div className="settings-row">
+      <div className="settings-row" data-key-slot={slotId}>
         <label>{label}</label>
-        {apiKeySet && !slot.editing && !slot.pendingDelete ? (
+        {shared ? <span className="settings-inline-hint">
+          {owner==='llm'?(zh?'复用 AI 回答 Key':'Using AI answer key'):(zh?'复用云端流式语音 Key':'Using streaming speech key')}
+          {!canTest && (zh?' · 请先填写来源 Key':' · Enter the source key first')}
+        </span> : apiKeySet && !slot.editing && !slot.pendingDelete ? (
           <div className="key-status">
             <span className="tag tag-ok">{t.settings.keyConfigured}</span>
             {hint && <span className="key-mask">{`••••${hint}`}</span>}
@@ -440,7 +490,12 @@ export function SettingsPanel({
           >
             {state?.testing ? t.settings.testing : t.settings.testConnection}
           </button>
-          <span className="settings-inline-hint">{verificationSummary(pub.verification)}</span>
+          <span className="settings-inline-hint">{verificationSummary(
+            (slotId==='llm'||slotId==='asr-realtime')&&(
+              (live.bailianKeySource??'separate')!==link||candidate||
+              target.model!==(slotId==='llm'?live.llm.model:live.asr.realtime.model)||
+              target.baseUrl!==(slotId==='llm'?live.llm.baseUrl:live.asr.realtime.baseUrl)
+            )?undefined:pub.verification)}</span>
         </div>
 
         <ConnectionResult
@@ -517,7 +572,7 @@ export function SettingsPanel({
 
   const llmSummary = (): string => {
     const p = findPresetByEndpoint(baseUrl, model, 'text-llm');
-    return p ? presetName(p) : `${model || '—'}`;
+    return p ? presetName(p)+(beijing?' · '+model:'') : `${model || '—'}`;
   };
 
   const deviceOptions = (
@@ -548,7 +603,13 @@ export function SettingsPanel({
       )}
       <div className="settings-row">
         <label>{t.settings.asrBackend}</label>
-        <select value={asrBackend} onChange={(e) => setAsrBackend(e.target.value as AsrBackend)}>
+        <select data-asr-backend="" value={asrBackend} onChange={(e) => {
+          setAsrBackend(e.target.value as AsrBackend);
+          if(e.target.value==='cloud-realtime'&&!rtBaseUrl.trim()&&!rtModel.trim()){
+            setRtBaseUrl(BAILIAN_RT);setRtModel('fun-asr-realtime');
+          }
+          if(e.target.value!=='cloud-realtime'&&source==='llm')setSource('separate');
+        }}>
           <optgroup label={t.settings.asrLocalGroup}>
             <option value="local-realtime">{t.settings.asrLocalRealtime}</option>
             <option value="local">{t.settings.asrLocalWhisper}</option>
@@ -614,6 +675,29 @@ export function SettingsPanel({
           setModel(p.model);
         })}
       </div>
+      {beijing&&<>
+        <div className="settings-row">
+          <label htmlFor="bailian-model">{zh?'百炼模型':'Bailian model'}</label>
+          <select id="bailian-model" value={model} onChange={e=>setModel(e.target.value)}>
+            {!BAILIAN_MODELS.some(m=>m===model)&&<option value={model}>{model||t.settings.providerCustom}</option>}
+            {BAILIAN_MODELS.map(m=><option key={m} value={m}>{m}</option>)}
+          </select>
+        </div>
+        {paired&&(asrBackend==='cloud-realtime'||saved('asr-realtime')||link!=='separate')?
+          <div className="settings-row">
+            <label htmlFor="bailian-link">{zh?'百炼密钥复用':'Bailian key sharing'}</label>
+            <select id="bailian-link" value={link} onChange={e=>setSource(e.target.value as LinkSource)}>
+              <option value="separate">{zh?'分别填写（默认）':'Separate keys (default)'}</option>
+              <option value="asr-realtime">{zh?'语音 Key 用于 AI 回答':'Use speech key for AI answers'}</option>
+              {asrBackend==='cloud-realtime'&&<option value="llm">{zh?'AI 回答 Key 用于语音':'Use AI key for speech'}</option>}
+            </select>
+            <span className="settings-inline-hint">{zh?'共用同一个北京地域 Key，两项服务需分别测试。':'One Beijing key; test each service separately.'}</span>
+          </div>:
+          <div className="settings-hint">{zh?'选择「云端流式（阿里云百炼）」可复用同一北京地域 Key。':'Select Aliyun streaming speech to share one Beijing key.'}</div>}
+      </>}
+      {((changedHost(settings.llm.baseUrl,baseUrl)&&settings.llm.apiKeySet)||
+        (changedHost(settings.asr.realtime.baseUrl,rtBaseUrl)&&settings.asr.realtime.apiKeySet))&&
+        <div className="settings-hint">{zh?'服务地址已改变，保存将清除该栏原服务商的 Key。请重新填写或选择复用。':'Saving a host change clears its old key. Enter a new key or select sharing.'}</div>}
       {keyRow(t.settings.apiKey, llmKey, 'llm', llmTarget())}
       <div className="settings-row">
         <label>{t.settings.answerLangLabel}</label>
@@ -832,8 +916,9 @@ export function SettingsPanel({
         </div>
       )}
 
+      {saveError&&<div className="settings-warn" role="alert">{zh?'未保存，请检查服务地址和密钥设置。':'Not saved. Check endpoints and key settings.'}</div>}
       <div className="settings-actions">
-        <button className="btn btn-primary" onClick={requestSave} disabled={saving}>
+        <button className="btn btn-primary" onClick={requestSave} disabled={saving||anyTesting||needsSharedKey}>
           {saving ? t.settings.saving : t.settings.save}
         </button>
         <button className="btn" onClick={onClose}>

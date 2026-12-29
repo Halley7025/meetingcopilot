@@ -18,6 +18,8 @@
  *    anything else).
  */
 
+import { BAILIAN_MODELS, BAILIAN_TEXT } from './bailianPreset';
+
 // ---------- types ----------
 
 export type ProviderCapability = 'text-llm' | 'vision' | 'asr-realtime' | 'asr-segment';
@@ -338,6 +340,14 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     region: 'cn',
     help: mimoHelp,
   },
+  ...BAILIAN_MODELS.map((model):ProviderPreset=>({
+    id: 'aliyun.cn.text.'+model,
+    providerId:'aliyun-dashscope-cn', capability:'text-llm',
+    nameZh:'阿里云百炼 · 北京', nameEn:'Alibaba Cloud Model Studio · Beijing',
+    descriptionZh:'百炼北京地域，模型：'+model,
+    descriptionEn:'Beijing region, model: '+model,
+    baseUrl:BAILIAN_TEXT, model, region:'cn', help:aliyunCnHelp,
+  })),
   // ---- realtime (streaming) ASR ----
   {
     id: 'aliyun.cn.asr.fun-realtime',

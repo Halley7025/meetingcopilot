@@ -956,7 +956,7 @@ function bootstrap(): void {
       IPC.providerTest,
       async (_e, incoming: ProviderTestRequest): Promise<ProviderTestResult> => {
         const req = incoming ?? ({} as ProviderTestRequest);
-        const apiKey = resolveTestApiKey(req, (slot) => settings.getApiKeyForSlot(slot));
+        const apiKey = resolveTestApiKey(req, (slot) => settings.testKey(slot,req));
         // the plaintext candidate stops here: everything downstream sees a
         // request without it, and the key only as a separate argument
         const request = withoutCandidateKey(req);
@@ -965,7 +965,10 @@ function bootstrap(): void {
           apiKey,
         );
         // one dedicated write; applyPatch() would restart the ASR engine
-        if (request.slot) {
+        if (request.slot && !req.candidateApiKey &&
+            (!req.keyFrom || req.keyFrom===(settings.data.bailianKeySource??request.slot)) &&
+            (request.slot!=='llm'||(request.model===settings.data.llm.model&&request.baseUrl===settings.data.llm.baseUrl)) &&
+            (request.slot!=='asr-realtime'||(request.model===settings.data.asr.realtime?.model&&request.baseUrl===settings.data.asr.realtime?.baseUrl))) {
           settings.recordVerification(request.slot, {
             lastTestAt: new Date().toISOString(),
             lastTestOk: result.ok,

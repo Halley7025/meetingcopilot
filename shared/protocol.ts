@@ -77,6 +77,8 @@ export type ProviderSlot = 'llm' | 'vision' | 'asr-cloud' | 'asr-realtime';
  * call: 1 token, ~1.4 s of audio, or a 64x64 image.
  */
 export interface ProviderTestRequest {
+  /** Explicitly selected independent key for a Settings-panel test. */
+  keyFrom?: 'llm' | 'asr-realtime';
   /** catalog preset the user picked, when the choice came from the catalog */
   presetId?: string;
   capability: ProviderCapability;
@@ -162,6 +164,7 @@ export interface AppInfo {
 }
 
 export interface SettingsFile {
+  bailianKeySource?: import('./bailianPreset').LinkSource;
   version: 2;
   /** first-run wizard state; added in v2 (migrated files are grandfathered) */
   onboarding: OnboardingState;
@@ -256,6 +259,8 @@ export interface SettingsFile {
 
 /** What the renderer is allowed to see (no secrets). */
 export interface PublicSettings {
+  bailianKeySource?: import('./bailianPreset').LinkSource;
+  independentKeys?: {llm:boolean; realtime:boolean};
   /** Runtime Electron acknowledgement only; not capture-exclusion proof. */
   contentProtection?: ContentProtectionResult;
   shotHotkeyAvailable?: boolean;
@@ -334,6 +339,7 @@ export interface PublicSettings {
  * saved, so the renderer can never desync (or spoof) it.
  */
 export interface SettingsPatch {
+  bailianKeySource?: import('./bailianPreset').LinkSource;
   llm?: {
     baseUrl?: string;
     model?: string;

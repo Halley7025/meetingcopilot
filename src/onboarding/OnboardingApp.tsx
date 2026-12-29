@@ -156,10 +156,22 @@ export function OnboardingApp() {
     const patch = slots
       .map((slot) => keyPatchForSlot(slot, apiKey))
       .reduce((acc, p) => mergeKeyPatches(acc, p));
-    setSettings(await window.mcSetup.setSettings(patch));
+    // Bind each new key to the card's endpoint before any saved-key test.
+    // Never associate a new wizard key with the last provider from Settings.
+    const def=planDefinition(plan);
+    if(patch.llm&&def.llm){
+      const {baseUrl,model,providerId}=def.llm.preset;
+      Object.assign(patch.llm,{baseUrl,model,providerId});
+    }
+    if(def.asr&&patch.asr){
+      const {baseUrl,model}=def.asr.preset;
+      const slot=def.asr.slot==='asr-realtime'?patch.asr.realtime:patch.asr.cloud;
+      if(slot)Object.assign(slot,{baseUrl,model});
+    }
+    setSettings(await window.mcSetup.setSettings({...patch,bailianKeySource:'separate'}));
     // a fresh key invalidates the "saved but untested" flag for those slots
     setSavedUntested((list) => list.filter((s) => !slots.includes(s)));
-  }, []);
+  }, [plan]);
 
   /**
    * One real provider round-trip. The main process records the verdict into the
