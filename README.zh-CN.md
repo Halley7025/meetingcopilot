@@ -2,6 +2,26 @@
 
 [English](README.md)
 
+## Windows x64 快速开始 · 百炼版
+
+| 下载 | 启动方法 |
+| --- | --- |
+| [ZIP 解压版（推荐日常使用，约 227 MiB）](https://github.com/Halley7025/meetingcopilot/releases/download/bailian-20261229/MeetingCopilot-Bailian-win-x64.zip) | 右键选择「全部解压」，打开解压后的文件夹，双击 `MeetingCopilot.exe`。保留整个文件夹，想从桌面启动请创建快捷方式，不要单独移动 EXE。 |
+| [单文件 EXE（约 126 MiB）](https://github.com/Halley7025/meetingcopilot/releases/download/bailian-20261229/MeetingCopilot-Bailian-win-x64.exe) | 无需安装。每次启动先在临时目录解压，期间没有进度窗口。只双击一次，等约一分钟再排查。 |
+
+**双击后没看到窗口？** 先查看任务栏右下角的隐藏图标，双击 MeetingCopilot 托盘图标，或按默认快捷键 `Ctrl+B` 切换窗口。任务管理器中只有 `MeetingCopilot-Bailian-win-x64.exe` 时，可能仍在解压。若已打开其他版本，先保存工作并从托盘退出，再启动目标版本。不要同时运行两版。
+
+这两个文件来自[同一个预发布版本](https://github.com/Halley7025/meetingcopilot/releases/tag/bailian-20261229)，未做 Windows 代码签名。应用配置和会话保存在当前 Windows 用户的 `%APPDATA%\MeetingCopilot`，不在 ZIP 里。更换启动方式不用删除配置。
+
+### 设置百炼：只用文字或同时使用语音
+
+1. 首次进入向导时，选择「高级配置与本地模式」进入主界面。老用户直接打开「设置」。
+2. **文字回答**：在「AI 回答 · 服务商」选择「阿里云百炼 · 北京」，在「百炼模型」选择模型，例如 `qwen-plus`。地址会自动填入。填写自己的北京地域 API Key，点击「测试连接」。只用文字时，保持「分别填写」并保存即可。
+3. **语音转录（可选）**：将「转录后端」设为「云端流式」，选择北京地域的 `fun-asr-realtime`。此时可在「百炼密钥复用」中选择「AI 回答 Key 用于语音」。如果已填语音 Key，则选「语音 Key 用于 AI 回答」，不必再填第二遍。
+4. **分别测试，再保存**：语音和文字的使用权限可能不同。若没有复用选项，检查两端是否均使用百炼北京预设。切换至其他服务商并保存会清除该栏原服务商的 Key。截图问答需另配视觉模型。
+
+只看到旧版设置？请确认运行的是上方下载的百炼版，而非旧快捷方式指向的程序。
+
 ## 新增功能
 
 | 功能 | 使用效果 |
@@ -16,18 +36,16 @@
 
 ## 使用方法
 
-### 1. 启动新版
+### 1. 从源码启动（可选）
 
-新增功能位于 [`feature/interview-p0-20261215`](https://github.com/Halley7025/meetingcopilot/tree/feature/interview-p0-20261215)。已安装新版可直接打开，确认顶部有「面试设置」。从源码运行需先安装 Node.js 20 或更高版本及 npm。
+下载上方成品无需安装 Node.js。自行开发请使用[百炼功能分支](https://github.com/Halley7025/meetingcopilot/tree/feature/bailian-presets)、Node.js 20 或更高版本及 npm。
 
 ```bash
-git clone --branch feature/interview-p0-20261215 --single-branch https://github.com/Halley7025/meetingcopilot.git
+git clone --branch feature/bailian-presets --single-branch https://github.com/Halley7025/meetingcopilot.git
 cd meetingcopilot
 npm ci
 npm run dev
 ```
-
-首次启动按向导配置语音识别和文本模型。需要截图问答时，在设置中填写视觉模型的服务地址、模型名和 API Key。
 
 ### 2. 准备当前会话
 
