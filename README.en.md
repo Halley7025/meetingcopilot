@@ -2,6 +2,26 @@
 
 [简体中文](README.md)
 
+## Windows x64 quick start · Bailian edition
+
+| Download | Launch |
+| --- | --- |
+| [ZIP (recommended for daily use, ~227 MiB)](https://github.com/Halley7025/meetingcopilot/releases/download/bailian-20261229/MeetingCopilot-Bailian-win-x64.zip) | Choose **Extract All**, then run `MeetingCopilot.exe` in the extracted folder. Keep the files together. Create a shortcut instead of moving the EXE. |
+| [Single EXE (~126 MiB)](https://github.com/Halley7025/meetingcopilot/releases/download/bailian-20261229/MeetingCopilot-Bailian-win-x64.exe) | Run once. It silently extracts to a temporary directory on every launch. Allow about a minute before troubleshooting. |
+
+**No window?** Check the hidden icons in the Windows notification area. Double-click the MeetingCopilot tray icon or press `Ctrl+B` (default toggle). If Task Manager only lists `MeetingCopilot-Bailian-win-x64.exe`, extraction may still be in progress. Save your work and quit any other version through the tray before switching builds.
+
+Both downloads are from the [same unsigned prerelease](https://github.com/Halley7025/meetingcopilot/releases/tag/bailian-20261229). Settings and sessions live in `%APPDATA%\MeetingCopilot` for the current Windows user. Keep that folder when switching builds.
+
+### Set up Bailian for text and optional speech
+
+1. In the first-run wizard, choose **Advanced setup and local modes** to reach the main window. Open **Settings**.
+2. **Text:** Under **AI answers · Provider**, choose **Alibaba Cloud Model Studio · Beijing**. Pick a **Bailian model**, e.g. `qwen-plus`. The URL is filled automatically. Enter your own Beijing API key and click **Test connection**. For text only, leave sharing off and save.
+3. **Optional speech:** Choose **Cloud streaming** under **ASR backend** and the Beijing `fun-asr-realtime` preset. Under **Bailian key sharing**, select **Use AI key for speech** or, if speech is already configured, **Use speech key for AI answers**.
+4. **Test both services, then save.** They may have different permissions. If sharing is missing, check that both endpoints use the Beijing presets. Saving a change of host clears the old key for that field. Image questions require a separate vision model.
+
+If the new settings are missing, check that your shortcut launches this build, not an older one.
+
 ## New features
 
 | Feature | What it does |
@@ -16,18 +36,16 @@
 
 ## How to use
 
-### 1. Start the updated app
+### 1. Run from source (optional)
 
-These features are on [`feature/interview-p0-20261215`](https://github.com/Halley7025/meetingcopilot/tree/feature/interview-p0-20261215). If you already have this build, open it and look for **Interview** in the title bar. To run from source, install Node.js 20 or later and npm, then run the following commands.
+For the Bailian settings, use the [feature branch](https://github.com/Halley7025/meetingcopilot/tree/feature/bailian-presets), Node.js 20+ and npm. Binary downloads above do not require Node.js.
 
 ```bash
-git clone --branch feature/interview-p0-20261215 --single-branch https://github.com/Halley7025/meetingcopilot.git
+git clone --branch feature/bailian-presets --single-branch https://github.com/Halley7025/meetingcopilot.git
 cd meetingcopilot
 npm ci
 npm run dev
 ```
-
-Use the setup wizard to configure speech recognition and a text model. For screenshot questions, enter the vision endpoint, model name and API key in Settings.
 
 ### 2. Set up a session
 
